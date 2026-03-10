@@ -85,15 +85,15 @@ ALGOS = SIM_ALGOS + DIST_ALGOS
 
 # Check if the tools are installed
 INSTALLED = {
-    CDHIT: os.system("cd-hit -h > /dev/null") == 256,
-    CDHIT_EST: os.system("cd-hit-est -h > /dev/null") == 256,
-    DIAMOND: os.system("diamond help > /dev/null") == 0,
-    MMSEQS: os.system("mmseqs -h > /dev/null") == 0,
-    MMSEQS2: os.system("mmseqs -h > /dev/null") == 0,
-    MMSEQSPP: os.system("mmseqs -h > /dev/null") == 0,
-    MASH: os.system("mash -h > /dev/null") == 0,
-    FOLDSEEK: os.system("foldseek -h > /dev/null") == 0,
-    TMALIGN: os.system("TMalign -h > /dev/null") == 0,
+    CDHIT: shutil.which("cd-hit") is not None,
+    CDHIT_EST: shutil.which("cd-hit-est") is not None,
+    DIAMOND: shutil.which("diamond") is not None,
+    MMSEQS: shutil.which("mmseqs") is not None,
+    MMSEQS2: shutil.which("mmseqs") is not None,
+    MMSEQSPP: shutil.which("mmseqs") is not None,
+    MASH: shutil.which("mash") is not None,
+    FOLDSEEK: shutil.which("foldseek") is not None,
+    TMALIGN: shutil.which("TMalign") is not None,
 }
 
 
