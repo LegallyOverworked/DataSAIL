@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -26,23 +27,28 @@ def run_tmalign(dataset: DataSet) -> None:
 
     results_folder = Path("tmalign_results")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder}"
-
     if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
+    LOGGER.info("Start TMalign clustering")
 
     count, total = 0, len(dataset.names) * (len(dataset.names) - 1) / 2
     for i, name1 in enumerate(dataset.names):
         for name2 in dataset.names[i + 1:]:
             count += 1
-            cmd += f" && TMalign {dataset.data[name1]} {dataset.data[name2]} > out_{name1}_{name2}.txt"
+            # Security Fix: Use subprocess.run to prevent command injection and resolve paths
+            output_file = results_folder / f"out_{name1}_{name2}.txt"
+            p1 = Path(dataset.data[name1]).resolve()
+            p2 = Path(dataset.data[name2]).resolve()
+            with open(output_file, "w") as out:
+                subprocess.run(
+                    ["TMalign", str(p1), str(p2)],
+                    stdout=out,
+                    check=True,
+                )
             if count % 100 == 0:
-                cmd += f" && echo {count} / {total}"
-
-    LOGGER.info("Start TMalign clustering")
-    LOGGER.info(cmd[:200] + ("..." if len(cmd) > 200 else ""))
-    os.system(cmd)
+                print(f"{count} / {total}")
 
     cluster_names, cluster_map, cluster_sim = dataset.names, dict((n, n) for n in dataset.names), \
         read_tmalign_folder(dataset, results_folder)
