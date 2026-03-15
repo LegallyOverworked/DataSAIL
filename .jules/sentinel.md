@@ -1,0 +1,4 @@
+## 2024-05-18 - Prevent Command Injection with subprocess.run
+**Vulnerability:** Shell command injection via `os.system` and string concatenation with unsanitized file paths.
+**Learning:** It existed because `os.system` was used to concatenate string arguments including variables (`name1`, `name2`) that could contain special shell characters or whitespace, leading to unintentional code execution or parsing errors. Additionally, `mkdir` and `rm -rf` shell commands were executed through string concatenation, multiplying the risk.
+**Prevention:** Always use `subprocess.run` with `shell=False` and pass arguments as a list of strings instead of a concatenated string. This ensures that the shell does not evaluate any special characters within the file names or strings. Use standard library functions like `Path.mkdir` and `shutil.rmtree` for filesystem operations. Use context managers (`with open(file, 'w')`) to redirect standard output instead of shell redirection `>`.
