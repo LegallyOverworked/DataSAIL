@@ -1,5 +1,7 @@
 import os
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
 
@@ -65,31 +67,34 @@ def cdhit_trial(
     """
     results_folder = Path("cdhit_results")
 
-    with open("cdhit.fasta", "w") as out:
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
+    fasta_file = Path("cdhit.fasta")
+    with open(fasta_file, "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit " \
-          f"-i ../cdhit.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} "
+    cmd = [
+        "cd-hit",
+        "-i", str(fasta_file.resolve()),
+        "-o", "clusters",
+        "-d", "0",
+        "-T", str(threads),
+    ] + shlex.split(tune_args) + shlex.split(user_args)
+
+    LOGGER.info(f"Running command: {' '.join(cmd)}")
+    print(f"Running command: {' '.join(cmd)}")
 
     if log_file is None:
-        cmd += "> /dev/null 2>&1"
+        subprocess.run(cmd, cwd=str(results_folder.resolve()), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     else:
-        cmd += f"> {log_file.resolve()}"
+        with open(log_file.resolve(), "w") as log:
+            subprocess.run(cmd, cwd=str(results_folder.resolve()), stdout=log, stderr=subprocess.STDOUT, check=False)
 
-    if results_folder.exists:
-        cmd = f"rm -rf {results_folder} && " + cmd
-
-    LOGGER.info(cmd)
-    print(cmd)
-    os.system(cmd)
+    if fasta_file.exists():
+        fasta_file.unlink()
 
     if not (results_folder / "clusters.clstr").is_file():
         raise ValueError("Something went wrong with cd-hit. The output file does not exist.")
