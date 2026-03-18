@@ -1,5 +1,8 @@
 import os
 import shutil
+import subprocess
+import shlex
+import contextlib
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
 
@@ -66,31 +69,37 @@ def cdhit_est_trial(
     """
     results_folder = Path("cdhit_est_results")
 
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
     with open("cdhitest.fasta", "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit-est " \
-          f"-i ../cdhitest.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} && " \
-          f"rm ../cdhitest.fasta"
+    cmd = [
+        "cd-hit-est",
+        "-i", "../cdhitest.fasta",
+        "-o", "clusters",
+        "-d", "0",
+        "-T", str(threads),
+    ]
+    if tune_args:
+        cmd.extend(shlex.split(tune_args))
+    if user_args:
+        cmd.extend(shlex.split(user_args))
 
-    if log_file is None:
-        cmd += "> /dev/null 2>&1"
-    else:
-        cmd += f"> {log_file.resolve()}"
+    LOGGER.info(" ".join(cmd))
 
-    if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
+    with contextlib.ExitStack() as stack:
+        if log_file is None:
+            out_file = subprocess.DEVNULL
+        else:
+            out_file = stack.enter_context(open(log_file.resolve(), "w"))
 
-    LOGGER.info(cmd)
-    os.system(cmd)
+        subprocess.run(cmd, stdout=out_file, stderr=subprocess.STDOUT, cwd=str(results_folder), check=False)
+
+    os.remove("cdhitest.fasta")
 
     if not (results_folder / "clusters.clstr").exists():
         raise ValueError("Something went wrong with cd-hit-est. The output file does not exist.")
