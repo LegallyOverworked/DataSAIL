@@ -1,3 +1,4 @@
+import builtins
 import pickle
 from argparse import Namespace
 from dataclasses import dataclass, fields
@@ -17,6 +18,33 @@ DATA_INPUT = Optional[Union[str, Path, Dict[str, Union[str, np.ndarray]],
     Callable[..., Dict[str, Union[str, np.ndarray]]], Generator[Tuple[str, Union[str, np.ndarray]], None, None]]]
 MATRIX_INPUT = Optional[Union[str, Path, Tuple[List[str], np.ndarray], Callable[..., Tuple[List[str], np.ndarray]]]]
 DictMap = Dict[str, List[Dict[str, str]]]
+
+
+class SafeUnpickler(pickle.Unpickler):
+    """
+    Safe unpickler to prevent arbitrary code execution during loading of DataSets.
+    """
+    def find_class(self, module, name):
+        if module == "datasail.reader.utils" and name == "DataSet":
+            return DataSet
+        if module == "argparse" and name == "Namespace":
+            from argparse import Namespace
+            return Namespace
+        if module == "pathlib" and name in ["PosixPath", "WindowsPath", "Path"]:
+            import pathlib
+            return getattr(pathlib, name)
+        if module == "numpy.core.multiarray" and name == "_reconstruct":
+            import numpy.core.multiarray
+            return numpy.core.multiarray._reconstruct
+        if module == "numpy" and name == "ndarray":
+            import numpy
+            return numpy.ndarray
+        if module == "numpy" and name == "dtype":
+            import numpy
+            return numpy.dtype
+        if module == "builtins" and name in {"set", "frozenset", "dict", "list", "str", "int", "float", "bool", "tuple", "bytes"}:
+            return getattr(builtins, name)
+        raise pickle.UnpicklingError(f"global '{module}.{name}' is forbidden")
 
 
 @dataclass
@@ -391,7 +419,7 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    dataset.data = dict(SafeUnpickler(file).load())
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
