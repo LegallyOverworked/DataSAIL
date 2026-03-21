@@ -1,0 +1,4 @@
+## 2024-05-30 - Insecure Deserialization via pickle.load
+**Vulnerability:** The application used `pickle.load` to deserialize data from untrusted `.pkl` files and cache files, which can lead to arbitrary code execution if the pickled data is maliciously crafted.
+**Learning:** `pickle` is often used for convenience, but it is inherently insecure. Using it without verifying the origin of the pickled files is a major security risk. In this case, `pickle` was used to store `DataSet` objects and embeddings.
+**Prevention:** Avoid `pickle` for untrusted data. When deserialization of complex objects is necessary, implement a custom `SafeUnpickler` that restricts unpickling to a strict whitelist of safe classes. Ensure no circular dependencies are introduced by the `SafeUnpickler` by avoiding unnecessary imports.

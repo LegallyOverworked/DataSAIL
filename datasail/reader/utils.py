@@ -12,6 +12,7 @@ from rdkit import Chem
 
 from datasail.reader.validate import validate_user_args
 from datasail.settings import get_default, SIM_ALGOS, DIST_ALGOS, UNK_LOCATION, format2ending, FASTA_FORMATS
+from datasail.reader.safe_unpickler import SafeUnpickler
 
 DATA_INPUT = Optional[Union[str, Path, Dict[str, Union[str, np.ndarray]],
     Callable[..., Dict[str, Union[str, np.ndarray]]], Generator[Tuple[str, Union[str, np.ndarray]], None, None]]]
@@ -391,7 +392,7 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    dataset.data = dict(SafeUnpickler.load_safe(file))
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
