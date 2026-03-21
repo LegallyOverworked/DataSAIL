@@ -5,6 +5,7 @@ from pip._internal.utils.appdirs import user_cache_dir
 
 from datasail.reader.utils import DataSet
 from datasail.settings import KW_CACHE_DIR
+from datasail.reader.safe_unpickler import SafeUnpickler
 
 
 def load_from_cache(dataset: DataSet, **kwargs) -> Optional[DataSet]:
@@ -22,7 +23,8 @@ def load_from_cache(dataset: DataSet, **kwargs) -> Optional[DataSet]:
         name = f"{hex(hash(dataset))[2:34]}.pkl"
         cache_dir = kwargs.get(KW_CACHE_DIR, Path(user_cache_dir("DataSAIL")))
         if (cache_file := (cache_dir / name)).is_file():
-            return pickle.load(open(cache_file, "rb"))
+            with open(cache_file, "rb") as file:
+                return SafeUnpickler.load_safe(file)
 
 
 def store_to_cache(dataset: DataSet, **kwargs) -> None:
