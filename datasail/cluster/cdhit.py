@@ -1,5 +1,8 @@
 import os
+import shlex
 import shutil
+import subprocess
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
 
@@ -69,33 +72,38 @@ def cdhit_trial(
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit " \
-          f"-i ../cdhit.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} "
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
 
-    if log_file is None:
-        cmd += "> /dev/null 2>&1"
+    # tune_args is a string because of args2str wrapper in cluster_param_binary_search
+    if isinstance(tune_args, tuple):
+        tune_args_str = " ".join(map(str, tune_args))
     else:
-        cmd += f"> {log_file.resolve()}"
+        tune_args_str = str(tune_args)
 
-    if results_folder.exists:
-        cmd = f"rm -rf {results_folder} && " + cmd
+    cmd = [
+        "cd-hit",
+        "-i", "../cdhit.fasta",
+        "-o", "clusters",
+        "-d", "0",
+        "-T", str(threads)
+    ] + shlex.split(tune_args_str) + shlex.split(str(user_args))
 
-    LOGGER.info(cmd)
-    print(cmd)
-    os.system(cmd)
+    LOGGER.info(" ".join(cmd))
+
+    with ExitStack() as stack:
+        if log_file is None:
+            out = subprocess.DEVNULL
+        else:
+            out = stack.enter_context(open(log_file.resolve(), "w"))
+        subprocess.run(cmd, cwd=results_folder, stdout=out, stderr=subprocess.STDOUT, shell=False, check=True)
 
     if not (results_folder / "clusters.clstr").is_file():
         raise ValueError("Something went wrong with cd-hit. The output file does not exist.")
 
     cluster_map = get_cdhit_map(results_folder / "clusters.clstr")
-    cluster_names = list(set(cluster_map.values()))
+    cluster_names = list(dict.fromkeys(cluster_map.values()))
     cluster_sim = np.ones((len(cluster_names), len(cluster_names)))
 
     shutil.rmtree(results_folder, ignore_errors=True)
