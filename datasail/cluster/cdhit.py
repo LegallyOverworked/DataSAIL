@@ -1,5 +1,8 @@
+import contextlib
 import os
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
 
@@ -69,27 +72,33 @@ def cdhit_trial(
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit " \
-          f"-i ../cdhit.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} "
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
 
-    if log_file is None:
-        cmd += "> /dev/null 2>&1"
-    else:
-        cmd += f"> {log_file.resolve()}"
+    cmd = ["cd-hit", "-i", "../cdhit.fasta", "-o", "clusters", "-d", "0", "-T", str(threads)]
 
-    if results_folder.exists:
-        cmd = f"rm -rf {results_folder} && " + cmd
+    if isinstance(tune_args, str):
+        cmd.extend(shlex.split(tune_args))
+    elif isinstance(tune_args, (list, tuple)):
+        cmd.extend(str(a) for a in tune_args)
 
-    LOGGER.info(cmd)
-    print(cmd)
-    os.system(cmd)
+    if isinstance(user_args, str):
+        cmd.extend(shlex.split(user_args))
+
+    LOGGER.info(" ".join(cmd))
+    print(" ".join(cmd))
+
+    with contextlib.ExitStack() as stack:
+        if log_file is None:
+            out_file = subprocess.DEVNULL
+            err_file = subprocess.DEVNULL
+        else:
+            log_fd = stack.enter_context(open(log_file.resolve(), "w"))
+            out_file = log_fd
+            err_file = log_fd
+
+        subprocess.run(cmd, cwd=results_folder, stdout=out_file, stderr=err_file, check=False)
 
     if not (results_folder / "clusters.clstr").is_file():
         raise ValueError("Something went wrong with cd-hit. The output file does not exist.")
