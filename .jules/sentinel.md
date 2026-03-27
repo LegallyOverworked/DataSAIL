@@ -1,0 +1,4 @@
+## 2025-05-18 - Avoid shlex.split with interpolated paths for command execution
+**Vulnerability:** Replacing `os.system()` with `subprocess.run(shlex.split(f"cmd {var}"))` fails if `var` contains paths with spaces or quotes, leading to command execution failure or unpredictable behavior.
+**Learning:** `shlex.split()` tokenizes a constructed shell string indiscriminately. If an interpolated string (like a file path) contains spaces, `shlex.split()` incorrectly breaks the path into separate arguments. If the path contains unbalanced quotes, it throws a `ValueError`.
+**Prevention:** Construct command arguments as native Python lists (e.g., `["cmd", path_var]`) directly and pass them to `subprocess.run()`. Only use `shlex.split()` specifically on raw user-provided argument strings where tokenization is genuinely required.
