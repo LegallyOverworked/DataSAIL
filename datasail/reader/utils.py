@@ -7,6 +7,7 @@ from collections.abc import Iterable
 
 import h5py
 import numpy as np
+from datasail.reader.safe_unpickler import SafeUnpickler
 import pandas as pd
 from rdkit import Chem
 
@@ -391,7 +392,7 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    dataset.data = dict(SafeUnpickler.load_safe(file))
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
