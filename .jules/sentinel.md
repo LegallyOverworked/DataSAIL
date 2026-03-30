@@ -1,0 +1,4 @@
+## 2024-03-30 - Insecure Deserialization in DataSAIL
+**Vulnerability:** Insecure deserialization using `pickle.load` directly in `datasail/cluster/caching.py` and `datasail/reader/utils.py`.
+**Learning:** Python's `pickle` module is not secure against erroneous or maliciously constructed data. It can be used to execute arbitrary code during deserialization. The codebase was deserializing cached datasets and user-provided inputs (`.pkl` files) without validating the contents.
+**Prevention:** Implement and use a `SafeUnpickler` that inherits from `pickle.Unpickler` and overrides the `find_class` method to restrict deserialization to a strict, explicit whitelist of safe classes (e.g., specific built-in types, numpy datatypes, and specific project dataclasses like `DataSet`). Always use `SafeUnpickler.load_safe` instead of `pickle.load`.
