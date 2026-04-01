@@ -1,5 +1,8 @@
 import os
+import shlex
 import shutil
+import subprocess
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
 
@@ -65,31 +68,40 @@ def cdhit_trial(
     """
     results_folder = Path("cdhit_results")
 
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+
+    results_folder.mkdir(parents=True, exist_ok=True)
+
     with open("cdhit.fasta", "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit " \
-          f"-i ../cdhit.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} "
+    cmd = [
+        "cd-hit",
+        "-i", "cdhit.fasta",
+        "-o", str(results_folder / "clusters"),
+        "-d", "0",
+        "-T", str(threads),
+    ]
 
-    if log_file is None:
-        cmd += "> /dev/null 2>&1"
-    else:
-        cmd += f"> {log_file.resolve()}"
+    if tune_args:
+        if isinstance(tune_args, tuple) or isinstance(tune_args, list):
+            cmd.extend(str(a) for a in tune_args)
+        else:
+            cmd.extend(shlex.split(str(tune_args)))
+    if user_args:
+        cmd.extend(shlex.split(str(user_args)))
 
-    if results_folder.exists:
-        cmd = f"rm -rf {results_folder} && " + cmd
+    LOGGER.info(" ".join(cmd))
 
-    LOGGER.info(cmd)
-    print(cmd)
-    os.system(cmd)
+    with ExitStack() as stack:
+        if log_file is None:
+            out_file = subprocess.DEVNULL
+        else:
+            out_file = stack.enter_context(open(log_file.resolve(), "w"))
+
+        subprocess.run(cmd, stdout=out_file, stderr=subprocess.STDOUT, shell=False, check=True)
 
     if not (results_folder / "clusters.clstr").is_file():
         raise ValueError("Something went wrong with cd-hit. The output file does not exist.")
@@ -99,6 +111,8 @@ def cdhit_trial(
     cluster_sim = np.ones((len(cluster_names), len(cluster_names)))
 
     shutil.rmtree(results_folder, ignore_errors=True)
+    if os.path.exists("cdhit.fasta"):
+        os.remove("cdhit.fasta")
 
     return cluster_names, cluster_map, cluster_sim
 
