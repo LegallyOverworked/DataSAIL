@@ -64,34 +64,40 @@ def mmseqs_trial(
           - the similarity matrix of the clusters (a symmetric matrix filled with 1s)
     """
 
+    import contextlib
+    import shlex
+    import subprocess
+
     results_folder = Path("mmseqs_results")
+
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
 
     with open("mmseqs.fasta", "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"mmseqs " \
-          f"easy-cluster " \
-          f"../mmseqs.fasta " \
-          f"mmseqs_out " \
-          f"mmseqs_tmp " \
-          f"--threads {threads} " \
-          f"{tune_args} " \
-          f"{user_args} && " \
-          f"rm ../mmseqs.fasta"
+    cmd = [
+        "mmseqs", "easy-cluster",
+        "../mmseqs.fasta", "mmseqs_out", "mmseqs_tmp",
+        "--threads", str(threads)
+    ]
 
-    if log_file is None:
-        cmd += "> /dev/null 2>&1"
-    else:
-        cmd += f"> {log_file.resolve()}"
+    cmd.extend(shlex.split(str(tune_args)))
+    cmd.extend(shlex.split(user_args))
 
-    if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
+    LOGGER.info(" ".join(cmd))
 
-    LOGGER.info(cmd)
-    os.system(cmd)
+    with contextlib.ExitStack() as stack:
+        if log_file is None:
+            out_file = subprocess.DEVNULL
+        else:
+            out_file = stack.enter_context(open(log_file.resolve(), "a"))
+
+        subprocess.run(cmd, shell=False, cwd=results_folder.resolve(), stdout=out_file, stderr=out_file, check=False)
+
+    Path("mmseqs.fasta").unlink(missing_ok=True)
 
     if not (results_folder / "mmseqs_out_cluster.tsv").is_file():
         raise ValueError("Something went wrong with mmseqs. The output file does not exist.")

@@ -1,0 +1,4 @@
+## 2024-05-15 - Command Injection in Shell Commands
+**Vulnerability:** Command injection risk in `os.system()` due to string concatenation with variable arguments. Also file system operations (like `mkdir`, `cd`, `rm -rf`) executed unsafely via the shell string.
+**Learning:** Legacy usages of `os.system()` with string-concatenated variables and shell commands existed in clustering scripts (e.g. `datasail/cluster/mmseqs2.py`).
+**Prevention:** Always use `subprocess.run(shell=False)` with native Python lists for command execution. Use `shlex.split()` strictly on raw user-provided argument strings, and avoid using it on interpolated string containing objects like list/tuples which injects literal parentheses. Refactor file system operations into `pathlib` and `shutil`.
