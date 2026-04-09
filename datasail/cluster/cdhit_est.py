@@ -1,4 +1,7 @@
 import os
+import subprocess
+import shlex
+import contextlib
 import shutil
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
@@ -65,32 +68,41 @@ def cdhit_est_trial(
           - the similarity matrix of the clusters (a symmetric matrix filled with 1s)
     """
     results_folder = Path("cdhit_est_results")
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
 
-    with open("cdhitest.fasta", "w") as out:
+    fasta_path = Path("cdhitest.fasta").resolve()
+    with open(fasta_path, "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit-est " \
-          f"-i ../cdhitest.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} && " \
-          f"rm ../cdhitest.fasta"
+    cmd = [
+        "cd-hit-est",
+        "-i", str(fasta_path),
+        "-o", "clusters",
+        "-d", "0",
+        "-T", str(threads)
+    ]
 
-    if log_file is None:
-        cmd += "> /dev/null 2>&1"
-    else:
-        cmd += f"> {log_file.resolve()}"
+    if tune_args:
+        cmd.extend(shlex.split(str(tune_args)))
+    if user_args:
+        cmd.extend(shlex.split(str(user_args)))
 
-    if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
+    cmd_str = " ".join(cmd)
+    LOGGER.info(cmd_str)
 
-    LOGGER.info(cmd)
-    os.system(cmd)
+    with contextlib.ExitStack() as stack:
+        if log_file is None:
+            out_file = subprocess.DEVNULL
+        else:
+            out_file = stack.enter_context(open(log_file.resolve(), "w"))
+        # Sentinel: Use subprocess.run with list args to mitigate command injection
+        subprocess.run(cmd, cwd=results_folder, stdout=out_file, stderr=out_file, check=False)
+
+    if fasta_path.exists():
+        fasta_path.unlink()
 
     if not (results_folder / "clusters.clstr").exists():
         raise ValueError("Something went wrong with cd-hit-est. The output file does not exist.")
