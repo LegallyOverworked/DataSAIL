@@ -1,0 +1,4 @@
+## 2026-04-13 - Command Injection in TMalign Wrapper
+**Vulnerability:** A critical OS Command Injection vulnerability in `datasail/cluster/tmalign.py`. Unsanitized file paths (`dataset.data[name1]`, `dataset.data[name2]`) were directly concatenated into an f-string shell command (`cmd += f" && TMalign {dataset.data[name1]}..."`) and executed via `os.system(cmd)`.
+**Learning:** Shell strings generated via loop concatenation invite command injection risks, can exceed OS max command length (`ARG_MAX`), and fail to handle individual command failures correctly due to `&&` short-circuiting.
+**Prevention:** Always use `subprocess.run()` with `shell=False` and pass arguments as a list. Replace OS shell file operations (`rm -rf`, `mkdir`) with Python standard library equivalents (`shutil.rmtree`, `Path.mkdir`).
