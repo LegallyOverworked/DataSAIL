@@ -1,5 +1,7 @@
 import os
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
 
@@ -69,27 +71,38 @@ def cdhit_trial(
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit " \
-          f"-i ../cdhit.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} "
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        "cd-hit",
+        "-i", "../cdhit.fasta",
+        "-o", "clusters",
+        "-d", "0",
+        "-T", str(threads)
+    ]
+    if tune_args:
+        cmd.extend(shlex.split(str(tune_args)))
+    if user_args:
+        cmd.extend(shlex.split(str(user_args)))
+
+    LOGGER.info(" ".join(cmd))
+    print(" ".join(cmd))
 
     if log_file is None:
-        cmd += "> /dev/null 2>&1"
+        out = subprocess.DEVNULL
+        err = subprocess.DEVNULL
     else:
-        cmd += f"> {log_file.resolve()}"
+        out = open(log_file.resolve(), 'w')
+        err = out
 
-    if results_folder.exists:
-        cmd = f"rm -rf {results_folder} && " + cmd
-
-    LOGGER.info(cmd)
-    print(cmd)
-    os.system(cmd)
+    try:
+        # Sentinel: Use subprocess.run with list args to mitigate command injection
+        subprocess.run(cmd, cwd=str(results_folder), stdout=out, stderr=err, shell=False)
+    finally:
+        if log_file is not None:
+            out.close()
 
     if not (results_folder / "clusters.clstr").is_file():
         raise ValueError("Something went wrong with cd-hit. The output file does not exist.")
