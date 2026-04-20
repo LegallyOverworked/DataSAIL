@@ -1,0 +1,4 @@
+## 2025-02-24 - [Mitigate Command Injection in CD-HIT Execution]
+**Vulnerability:** OS command injection via unescaped string formatting in `os.system` for executing `cd-hit` commands using user-supplied parameters (`tune_args` and `user_args`).
+**Learning:** Legacy string concatenation is highly prone to evaluation of shell operators, especially when user arguments are dynamic strings. Furthermore, passing structured args like tuples to `shlex.split()` directly stringifies Python syntax (e.g., `str(('-c', 0.9))` becomes `"('-c', 0.9)"`), causing `shlex` to parse quotes and commas into the CLI arguments inappropriately.
+**Prevention:** Always use `subprocess.run(shell=False)` with a native Python list. When formatting tuple-based CLI parameters, either map them explicitly to strings using list comprehensions or parse strings rigorously using `shlex.split()`.
