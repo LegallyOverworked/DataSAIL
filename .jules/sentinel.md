@@ -1,0 +1,4 @@
+## 2024-05-20 - Command Injection via os.system in Clustering Tools
+**Vulnerability:** Command injection and ARG_MAX limit vulnerability in `datasail/cluster/tmalign.py` due to using `os.system` with a large dynamically built string consisting of hundreds of `&&` appended shell commands constructed from dataset arguments.
+**Learning:** `os.system` was chosen as a convenient way to run sequentially a high volume of file comparisons with progress logging, unaware that large datasets directly lead to OS-level limit errors, and user-supplied arguments inherently allow arbitrary code execution when executing raw shell strings.
+**Prevention:** Strictly replace `os.system` with `subprocess.run(shell=False)` utilizing lists to pass arguments. Process files via standard library `pathlib`/`shutil`, redirect output manually via the `open` context manager, and handle command execution looping in Python directly.
