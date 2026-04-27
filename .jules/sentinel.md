@@ -1,0 +1,4 @@
+## 2024-05-18 - Prevent Command Injection and ARG_MAX Limits in Subprocesses
+**Vulnerability:** Constructing extremely long shell commands with unbounded loop-generated string concatenations (e.g., `cmd += ... && ...`) and passing them to `os.system` creates significant command injection risks and often fails due to OS `ARG_MAX` limits (Command line too long).
+**Learning:** In multiple clustering modules (e.g., TMalign), pair-wise processing loops dynamically extended shell strings without escaping user inputs, which exposed external process calls to arbitrary command injection.
+**Prevention:** Avoid executing unbounded loops through shell command string concatenation (`cmd += " && command"`). Instead, execute each subprocess iteratively using `subprocess.run(shell=False)` with carefully separated list arguments, replacing `os.system` and unsafe shell utilities with native Python methods (`shutil.rmtree`, `Path.mkdir`).
