@@ -1,0 +1,4 @@
+## 2024-05-24 - Mitigate Command Injection in TMalign Wrapper
+**Vulnerability:** The `datasail/cluster/tmalign.py` wrapper executed TMalign commands via `os.system` using large dynamically generated shell strings composed of `&&` concatenated statements. This resulted in a command injection risk via untrusted file paths and risked exceeding `ARG_MAX` system limits on large datasets.
+**Learning:** `os.system` should not be used to build and execute shell scripts containing external data elements. Executing external programs inside loops via concatenation expands both memory footprint and risk surface.
+**Prevention:** Always use `subprocess.run(..., shell=False)` executing one command per invocation using explicit list arguments. Use Python's native file context handlers (e.g., `stdout=open(...)`) for output redirection rather than shell-based `>` piping.
