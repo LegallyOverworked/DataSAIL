@@ -1,0 +1,5 @@
+## 2024-05-30 - Command Injection via unsafe string concatenation in subprocess
+
+**Vulnerability:** Command Injection via `os.system()` with unsanitized file paths. The `datasail/cluster/tmalign.py` file constructed massive string commands (`"TMalign " + dataset.data[name1] + " " + dataset.data[name2]`) and executed them using `os.system()`, which allowed for arbitrary command injection if paths contained spaces or shell metacharacters. Additionally, appending `&&` in a large loop risked hitting the OS `ARG_MAX` buffer limits.
+**Learning:** Legacy bash workflows often rely on file system traversal combined with shell concatenation (`rm -rf`, `mkdir`, `&&`). Translating these directly to python strings executed via `os.system` carries over the vulnerabilities and shell limitations.
+**Prevention:** Always use the python standard library (`pathlib`, `shutil`) for OS file/directory operations. Use `subprocess.run(..., shell=False)` and always pass the command arguments as native python lists instead of relying on shell tokenization.
