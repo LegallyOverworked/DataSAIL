@@ -1,0 +1,4 @@
+## 2024-06-03 - Command Injection in foldseek.py
+**Vulnerability:** Command injection vulnerability in `datasail/cluster/foldseek.py` due to the use of `os.system` with f-strings and unsanitized `user_args`.
+**Learning:** Legacy clustering scripts use `os.system` with direct f-string interpolation for constructing shell commands, which exposes the system to command injection, especially when variables like `user_args` are incorporated without sanitation or `shlex.split`. Additionally, concatenating multiple commands with `&&` inside `os.system` increases vulnerability scope and can lead to argument length limits.
+**Prevention:** Use `subprocess.run(shell=False)` with a list of arguments. When parsing formatted arguments strings, securely split them using `shlex.split(str(args))` to correctly handle the components before extending the main command list. Avoid `&&` command chaining by relying on Python for directory creation and sequentially calling `subprocess.run`.
