@@ -1,0 +1,5 @@
+
+## 2025-05-08 - Fix Command Injection & ARG_MAX limits in TMalign loop
+**Vulnerability:** Constructing a single massive string containing thousands of concatenated `&& TMalign ...` commands and executing them via `os.system()` exposed the application to command injection, potential failures from paths with spaces, and inevitable OS `ARG_MAX` length limitations.
+**Learning:** Legacy scripts often utilize `os.system` for batch execution without considering the side effects of unbounded shell string growth or the security implications of executing unvalidated inputs (paths/filenames) in the shell.
+**Prevention:** Avoid dynamically concatenating commands in loops. Use python-native path utilities (`shutil`, `Path`) instead of shell equivalents (`mkdir`, `rm -rf`). For batch tasks, sequentially iterate and call the underlying binary with `subprocess.run(shell=False)` using explicitly structured list arguments. Use standard python techniques (e.g. `with open(..., "w")`) to handle I/O redirections natively.
