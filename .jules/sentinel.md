@@ -1,0 +1,4 @@
+## 2024-05-10 - Command Injection & ARG_MAX via Chained Shell Commands
+**Vulnerability:** Shell commands within loops concatenated using `&&` and executed via `os.system()` were vulnerable to command injection through malicious file paths and prone to hitting `ARG_MAX` limits due to excessively long string generation.
+**Learning:** Iteratively appending shell commands (e.g. `cmd += f" && my_binary {file1} > {out}"`) to a single string before executing them once outside the loop creates a fragile, unbound command string that scales linearly with loop iterations, failing when it exceeds the OS maximum argument length limit.
+**Prevention:** Execute external binaries inside the loop iteratively rather than batching them into a single massive command string. Always use `subprocess.run(shell=False)` with a list of arguments, replacing shell redirections (`>`) with Python's native `stdout=file_handle`.
