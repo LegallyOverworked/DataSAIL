@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 from typing import Dict, Tuple, List, Optional
 import shutil
+import shlex
+import subprocess
 
 import numpy as np
 
@@ -64,34 +66,44 @@ def mmseqs_trial(
           - the similarity matrix of the clusters (a symmetric matrix filled with 1s)
     """
 
+    # Sentinel: Replace os.system and shell commands with native Python and subprocess list to prevent command injection
     results_folder = Path("mmseqs_results")
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
 
-    with open("mmseqs.fasta", "w") as out:
+    fasta_path = Path("mmseqs.fasta")
+    with open(fasta_path, "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"mmseqs " \
-          f"easy-cluster " \
-          f"../mmseqs.fasta " \
-          f"mmseqs_out " \
-          f"mmseqs_tmp " \
-          f"--threads {threads} " \
-          f"{tune_args} " \
-          f"{user_args} && " \
-          f"rm ../mmseqs.fasta"
+    cmd = [
+        "mmseqs",
+        "easy-cluster",
+        str(fasta_path.resolve()),
+        "mmseqs_out",
+        "mmseqs_tmp",
+        "--threads",
+        str(threads),
+    ]
+
+    if isinstance(tune_args, tuple):
+        cmd.extend(str(arg) for arg in tune_args)
+    else:
+        cmd.extend(shlex.split(str(tune_args)))
+
+    cmd.extend(shlex.split(str(user_args)))
+
+    LOGGER.info(shlex.join(cmd))
 
     if log_file is None:
-        cmd += "> /dev/null 2>&1"
+        subprocess.run(cmd, shell=False, cwd=results_folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
-        cmd += f"> {log_file.resolve()}"
+        with open(log_file.resolve(), "a") as f:
+            subprocess.run(cmd, shell=False, cwd=results_folder, stdout=f, stderr=f)
 
-    if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
-
-    LOGGER.info(cmd)
-    os.system(cmd)
+    if fasta_path.exists():
+        fasta_path.unlink()
 
     if not (results_folder / "mmseqs_out_cluster.tsv").is_file():
         raise ValueError("Something went wrong with mmseqs. The output file does not exist.")
