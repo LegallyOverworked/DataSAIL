@@ -1,0 +1,4 @@
+## 2025-05-19 - Critical Command Injection in CD-HIT Clustering
+**Vulnerability:** Command injection via unvalidated arguments (`user_args` and `tune_args`) concatenated into shell commands executed by `os.system()` in `datasail/cluster/cdhit.py` and `datasail/cluster/cdhit_est.py`.
+**Learning:** Legacy codebase patterns often relied on string concatenation for convenience, specifically missing the security context that user inputs passed via `argparse` can contain shell metacharacters.
+**Prevention:** Always use `subprocess.run(..., shell=False)` with carefully parsed lists of arguments (e.g., using `shlex.split()`). Never use `os.system()` or string interpolation for shell execution with external data. Replace shell-based operations (`mkdir`, `rm`) with native Python modules (`pathlib`, `shutil`).
