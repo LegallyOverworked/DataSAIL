@@ -1,0 +1,4 @@
+## 2026-05-21 - Command Injection and ARG_MAX Limits in OS Commands
+**Vulnerability:** External binaries (e.g., `TMalign`) were executed in `datasail/cluster/tmalign.py` by concatenating string inputs `dataset.data[name]` and chaining them into a giant single shell command executed via `os.system(cmd)`.
+**Learning:** This approach left the program highly vulnerable to command injection if unvalidated dataset strings were passed. Furthermore, running hundreds of pairwise sequence checks by repeatedly appending `&& TMalign ...` directly inflates the shell command size linearly, risking a crash due to exceeding the OS's `ARG_MAX` length limit.
+**Prevention:** Iteratively loop over the commands using `subprocess.run(shell=False)` with safely typed Python list arguments instead of concatenating and executing a single massive string.
