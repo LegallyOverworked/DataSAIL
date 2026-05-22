@@ -1,0 +1,4 @@
+## 2025-05-24 - [CRITICAL] Prevent Command Injection in diamond.py
+**Vulnerability:** Command injection vulnerability in `datasail/cluster/diamond.py` via `os.system()` with shell logic (e.g. `mkdir && cd && cmd`). Malicious inputs like `dataset.get_name()` or unvalidated `log_dir`/`threads` could trigger arbitrary shell execution.
+**Learning:** Legacy cluster scripts used `os.system(cmd)` and manually concatenated strings and shell redirections `> /dev/null`, failing to properly separate data from commands.
+**Prevention:** Strictly enforce using `subprocess.run` with `shell=False` and parameter lists (`[]`). Remove shell chaining (`&&`) by sequentially calling Pythonic filesystem operations (like `Path.mkdir()`) and `subprocess.run()` calls. When processing dynamically formatted arguments, use `shlex.split()`.
