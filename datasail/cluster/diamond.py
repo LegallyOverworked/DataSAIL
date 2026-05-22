@@ -1,6 +1,7 @@
-import os
 import re
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Optional
 
@@ -27,31 +28,53 @@ def run_diamond(dataset: DataSet, threads: int = 1, log_dir: Optional[Path] = No
     makedb_args = parser.get_user_arguments(dataset.args, [], 0)
     blastp_args = parser.get_user_arguments(dataset.args, [], 1)
 
-    with open("diamond.fasta", "w") as out:
+    fasta_path = Path("diamond.fasta").resolve()
+    with open(fasta_path, "w") as out:
         for name, seq in dataset.data.items():
             seq = re.sub(r'[^ACDEFGHIKLMNPQRSTVWY]', 'G', seq)
             out.write(f">{name}\n{seq}\n")
 
-    result_folder = Path("diamond_results")
-
-    cmd = lambda x: f"mkdir {result_folder} && " \
-                    f"cd {result_folder} && " \
-                    f"diamond makedb --in ../diamond.fasta --db seqs.dmnd {makedb_args} {x} --threads {threads} && " \
-                    f"diamond blastp --db seqs.dmnd --query ../diamond.fasta --out alis.tsv --outfmt 6 qseqid sseqid pident " \
-                    f"--threads {threads} {blastp_args} {x} && " \
-                    f"rm ../diamond.fasta"
-
-    if log_dir is None:
-        cmd = cmd("> /dev/null 2>&1")
-    else:
-        cmd = cmd(f">> {(Path(log_dir) / f'{dataset.get_name()}_mmseqspp.log').resolve()}")
-
+    result_folder = Path("diamond_results").resolve()
     if result_folder.exists():
-        cmd = f"rm -rf {result_folder} && " + cmd
+        shutil.rmtree(result_folder, ignore_errors=True)
+    result_folder.mkdir(parents=True, exist_ok=True)
+
+    # Sentinel: Use subprocess.run with list args to mitigate command injection
+    makedb_cmd = [
+        "diamond", "makedb",
+        "--in", str(fasta_path),
+        "--db", "seqs.dmnd",
+        "--threads", str(threads)
+    ]
+    if makedb_args:
+        makedb_cmd.extend(shlex.split(str(makedb_args)))
+
+    blastp_cmd = [
+        "diamond", "blastp",
+        "--db", "seqs.dmnd",
+        "--query", str(fasta_path),
+        "--out", "alis.tsv",
+        "--outfmt", "6", "qseqid", "sseqid", "pident",
+        "--threads", str(threads)
+    ]
+    if blastp_args:
+        blastp_cmd.extend(shlex.split(str(blastp_args)))
 
     LOGGER.info("Start DIAMOND")
-    LOGGER.info(cmd)
-    os.system(cmd)
+    LOGGER.info(shlex.join(makedb_cmd))
+    LOGGER.info(shlex.join(blastp_cmd))
+
+    if log_dir is None:
+        subprocess.run(makedb_cmd, cwd=str(result_folder), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(blastp_cmd, cwd=str(result_folder), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        log_file = (Path(log_dir) / f"{dataset.get_name()}_mmseqspp.log").resolve()
+        with open(log_file, "a") as f:
+            subprocess.run(makedb_cmd, cwd=str(result_folder), stdout=f, stderr=f)
+            subprocess.run(blastp_cmd, cwd=str(result_folder), stdout=f, stderr=f)
+
+    if fasta_path.exists():
+        fasta_path.unlink()
 
     if not (result_folder / "alis.tsv").is_file():
         raise ValueError("Something went wrong with DIAMOND alignment. The output file does not exist.")
