@@ -1,0 +1,4 @@
+## 2024-05-31 - Command Injection via `os.system` string concatenation
+**Vulnerability:** Shell-based command injection in `datasail/cluster/cdhit.py` via `os.system` using string concatenation to execute shell commands with potentially unsanitized arguments.
+**Learning:** Legacy system calls rely on `os.system` and string formatting, which introduces critical command injection flaws if external inputs (like paths or tune args) contain shell metacharacters. Combining filesystem operations (`mkdir`, `rm`) with logic using `&&` exacerbates the problem.
+**Prevention:** Always use `subprocess.run(shell=False)` with native Python list arguments. When parsing arguments, utilize `shlex.split`. Implement file system actions using Python's native `pathlib` and `shutil` rather than piping commands via shell.

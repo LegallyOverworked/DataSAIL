@@ -1,5 +1,7 @@
 import os
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
 
@@ -65,37 +67,47 @@ def cdhit_trial(
     """
     results_folder = Path("cdhit_results")
 
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
     with open("cdhit.fasta", "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit " \
-          f"-i ../cdhit.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} "
-
-    if log_file is None:
-        cmd += "> /dev/null 2>&1"
+    # Sentinel: Use subprocess.run with list args to mitigate command injection
+    cmd = [
+        "cd-hit",
+        "-i", "../cdhit.fasta",
+        "-o", "clusters",
+        "-d", "0",
+        "-T", str(threads)
+    ]
+    if isinstance(tune_args, tuple):
+        cmd.extend(str(arg) for arg in tune_args)
     else:
-        cmd += f"> {log_file.resolve()}"
+        cmd.extend(shlex.split(str(tune_args)))
+    cmd.extend(shlex.split(str(user_args)))
 
-    if results_folder.exists:
-        cmd = f"rm -rf {results_folder} && " + cmd
+    LOGGER.info(shlex.join(cmd))
+    print(shlex.join(cmd))
 
-    LOGGER.info(cmd)
-    print(cmd)
-    os.system(cmd)
+    stdout = subprocess.DEVNULL
+    if log_file is not None:
+        stdout = open(log_file.resolve(), "w")
+
+    try:
+        subprocess.run(cmd, shell=False, cwd=str(results_folder), stdout=stdout, stderr=subprocess.STDOUT)
+    finally:
+        if log_file is not None:
+            stdout.close()
 
     if not (results_folder / "clusters.clstr").is_file():
+        shutil.rmtree(results_folder, ignore_errors=True)
         raise ValueError("Something went wrong with cd-hit. The output file does not exist.")
 
     cluster_map = get_cdhit_map(results_folder / "clusters.clstr")
-    cluster_names = list(set(cluster_map.values()))
+    cluster_names = list(dict.fromkeys(cluster_map.values()))
     cluster_sim = np.ones((len(cluster_names), len(cluster_names)))
 
     shutil.rmtree(results_folder, ignore_errors=True)
