@@ -1,0 +1,4 @@
+## 2024-05-25 - Command injection vulnerability in CD-HIT-EST
+**Vulnerability:** Command injection vulnerability via concatenated shell arguments within `os.system` in `datasail/cluster/cdhit_est.py`.
+**Learning:** Legacy scripts frequently constructed shell commands via string interpolation and executed them with `os.system(cmd)`, creating significant security vulnerabilities to command injection if input parameters were not properly sanitized. In `datasail/cluster/cdhit_est.py`, inputs such as `user_args` and `tune_args` were interpolated into a shell string and executed.
+**Prevention:** Always refactor `os.system` calls by constructing Python list arguments and using `subprocess.run(..., shell=False)`. Specifically use `shlex.split()` correctly depending on argument types (e.g. iterate over tuples correctly without double splitting) and manage all filesystem cleanup robustly natively instead of passing `mkdir` and `rm -rf` via `os.system` chains.
