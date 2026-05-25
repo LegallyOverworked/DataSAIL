@@ -8,6 +8,8 @@ import numpy as np
 from datasail.cluster.utils import cluster_param_binary_search
 from datasail.parsers import MultiYAMLParser
 from datasail.reader.utils import DataSet
+import shlex
+import subprocess
 from datasail.settings import LOGGER, INSTALLED, CDHIT_EST
 
 
@@ -66,37 +68,44 @@ def cdhit_est_trial(
     """
     results_folder = Path("cdhit_est_results")
 
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
     with open("cdhitest.fasta", "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit-est " \
-          f"-i ../cdhitest.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} && " \
-          f"rm ../cdhitest.fasta"
+    # Sentinel: Use subprocess.run with list args to mitigate command injection
+    cmd = [
+        "cd-hit-est",
+        "-i", "../cdhitest.fasta",
+        "-o", "clusters",
+        "-d", "0",
+        "-T", str(threads)
+    ]
+    if isinstance(tune_args, tuple):
+        cmd.extend(str(arg) for arg in tune_args)
+    else:
+        cmd.extend(shlex.split(str(tune_args)))
+    cmd.extend(shlex.split(str(user_args)))
+
+    LOGGER.info(shlex.join(cmd))
 
     if log_file is None:
-        cmd += "> /dev/null 2>&1"
+        subprocess.run(cmd, cwd=str(results_folder), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=False)
     else:
-        cmd += f"> {log_file.resolve()}"
+        with open(log_file.resolve(), "w") as f:
+            subprocess.run(cmd, cwd=str(results_folder), stdout=f, stderr=f, shell=False)
 
-    if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
-
-    LOGGER.info(cmd)
-    os.system(cmd)
+    Path("cdhitest.fasta").unlink(missing_ok=True)
 
     if not (results_folder / "clusters.clstr").exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
         raise ValueError("Something went wrong with cd-hit-est. The output file does not exist.")
 
     cluster_map = get_cdhit_map(results_folder / "clusters.clstr")
-    cluster_names = list(set(cluster_map.values()))
+    cluster_names = list(dict.fromkeys(cluster_map.values()))
     cluster_sim = np.ones((len(cluster_names), len(cluster_names)))
 
     shutil.rmtree(results_folder, ignore_errors=True)
