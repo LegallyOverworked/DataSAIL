@@ -1,0 +1,4 @@
+## 2026-05-26 - Command Injection via os.system in Clustering Scripts
+**Vulnerability:** The `cdhit.py` script was constructing a shell command string by concatenating user-provided inputs (`tune_args`, `user_args`) directly into an `os.system` call, introducing a critical command injection vulnerability.
+**Learning:** This vulnerability existed because the script used legacy shell operations (like `&&`, `rm -rf`, `>`) and string interpolation (`f"..."`) to build and execute external clustering commands rather than utilizing modern, safe native APIs.
+**Prevention:** To avoid this in the future, always use `subprocess.run` with `shell=False` and pass arguments as native Python lists. When parsing user strings like `tune_args` or `user_args`, utilize `shlex.split` for safe splitting. In addition, handle file operations natively via `pathlib` and `shutil` instead of relying on external bash commands.
