@@ -1,0 +1,4 @@
+## 2025-02-23 - Command Injection via os.system in Clustering Scripts
+**Vulnerability:** Critical command injection vulnerability in `datasail/cluster/cdhit.py` caused by formatting shell commands with unescaped variable inputs (`results_folder`, `tune_args`, `user_args`) via `os.system`.
+**Learning:** Legacy scripts heavily relied on bash chaining (`&&`) and output redirection (`>`), resulting in unsafe string interpolation instead of safe list-based execution. Additionally, a logical bug existed where `Path.exists` was called without parentheses, silently bypassing the existence check because the method reference evaluated to True.
+**Prevention:** Always use `subprocess.run(shell=False)` with carefully constructed lists using `shlex.split`. Handle directory and file operations natively with `pathlib` and `shutil` instead of bash strings. Always ensure object methods like `.exists()` are invoked with parentheses.
