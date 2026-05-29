@@ -1,0 +1,4 @@
+## 2025-05-29 - Command injection via f-string formatting in subprocess arguments
+**Vulnerability:** Found `os.system` using an `f-string` to construct a bash command in `datasail/cluster/foldseek.py` for executing `foldseek`. User inputs like `user_args` and dataset paths were directly interpolated.
+**Learning:** Legacy shell-based commands using `os.system` with direct interpolation in the codebase create command injection risks when arguments contain shell metacharacters. Path cleanup code using shell `rm -rf` inside strings further risks arbitrary file deletion if unconstrained input is passed.
+**Prevention:** Always use `subprocess.run(shell=False)` with a strictly constructed list of arguments. Use Python native paths/shutil (e.g. `shutil.rmtree`) for file operations instead of invoking shell utilities, and explicitly separate user-provided string arguments using `shlex.split()` before extending the command list.
