@@ -1,0 +1,4 @@
+## 2024-05-24 - Command Injection via os.system in Clustering Tools
+**Vulnerability:** Found a severe command injection vulnerability in `datasail/cluster/tmalign.py` where string interpolation (`dataset.data[name1]`, `dataset.data[name2]`) was used to construct a complex shell command passed to `os.system`. The command also endlessly chained tasks using `&&`.
+**Learning:** This existed because the original developers relied on convenient shell string concatenation for creating directories, switching working directories, and running repeated CLI tools, rather than using Python's safer, cross-platform standard library modules.
+**Prevention:** Always use `subprocess.run` with a native list of arguments and `shell=False` to pass variables securely to subcommands without relying on a shell interpreter. Use `pathlib` and `shutil` for file system operations.
