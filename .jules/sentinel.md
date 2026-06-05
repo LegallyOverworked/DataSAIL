@@ -1,0 +1,4 @@
+## 2024-06-05 - Fix Command Injection in mash.py
+**Vulnerability:** Command injection vulnerability in `datasail/cluster/mash.py` where unsanitized user inputs (`sketch_args`, `dist_args`) were concatenated directly into a shell command string and executed via `os.system()`.
+**Learning:** `os.system()` with shell string concatenation is highly vulnerable when user-provided arguments are involved. Legacy code often uses this pattern for convenience instead of the safer list-based approach.
+**Prevention:** Always use `subprocess.run(shell=False)` with arguments passed as a Python list. Use `shlex.split()` to safely parse formatted argument strings into lists. Avoid using shell functions like `mkdir` or `rm -rf` by replacing them with Python native `pathlib.Path` and `shutil` operations.
