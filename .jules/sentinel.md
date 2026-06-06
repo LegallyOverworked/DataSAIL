@@ -1,0 +1,4 @@
+## 2024-05-24 - CD-HIT-EST Command Injection Refactor
+**Vulnerability:** Critical Command Injection in `datasail/cluster/cdhit_est.py` via `os.system` invocation chaining multiple shell commands.
+**Learning:** Legacy shell string concatenation patterns (`f"{tune_args} {user_args}"`) inside `os.system` directly exposed the application to command injection if malicious sequence parameters were supplied. Additionally, shell redirections and boolean operators (`&&`) were poorly managed, leaving intermediate artifacts hanging if the process crashed.
+**Prevention:** Always use `subprocess.run(shell=False)` with carefully constructed argument lists. Leverage `shlex.split` to safely parse legacy formatted argument strings, and utilize native Python `pathlib.Path` and `shutil.rmtree` for deterministic directory management instead of delegating to shell utilities.
