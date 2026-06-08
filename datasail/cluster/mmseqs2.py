@@ -1,4 +1,6 @@
 import os
+import shlex
+import subprocess
 from pathlib import Path
 from typing import Dict, Tuple, List, Optional
 import shutil
@@ -66,32 +68,42 @@ def mmseqs_trial(
 
     results_folder = Path("mmseqs_results")
 
-    with open("mmseqs.fasta", "w") as out:
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
+    fasta_path = Path("mmseqs.fasta")
+    with open(fasta_path, "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"mmseqs " \
-          f"easy-cluster " \
-          f"../mmseqs.fasta " \
-          f"mmseqs_out " \
-          f"mmseqs_tmp " \
-          f"--threads {threads} " \
-          f"{tune_args} " \
-          f"{user_args} && " \
-          f"rm ../mmseqs.fasta"
+    # Sentinel: Use subprocess.run with list args to mitigate command injection
+    cmd = [
+        "mmseqs",
+        "easy-cluster",
+        str(fasta_path.resolve()),
+        "mmseqs_out",
+        "mmseqs_tmp",
+        "--threads", str(threads)
+    ]
+
+    if isinstance(tune_args, tuple):
+        cmd.extend(str(arg) for arg in tune_args)
+    else:
+        cmd.extend(shlex.split(str(tune_args)))
+
+    cmd.extend(shlex.split(str(user_args)))
+
+    LOGGER.info(shlex.join(cmd))
 
     if log_file is None:
-        cmd += "> /dev/null 2>&1"
+        subprocess.run(cmd, cwd=str(results_folder), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=False)
     else:
-        cmd += f"> {log_file.resolve()}"
+        with open(log_file.resolve(), "w") as f:
+            subprocess.run(cmd, cwd=str(results_folder), stdout=f, stderr=f, shell=False)
 
-    if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
-
-    LOGGER.info(cmd)
-    os.system(cmd)
+    if fasta_path.exists():
+        fasta_path.unlink()
 
     if not (results_folder / "mmseqs_out_cluster.tsv").is_file():
         raise ValueError("Something went wrong with mmseqs. The output file does not exist.")
