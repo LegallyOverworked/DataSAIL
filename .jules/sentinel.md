@@ -1,0 +1,4 @@
+## 2024-05-24 - OS Command Injection in Clustering Script (MMSEQS2)
+**Vulnerability:** A critical OS Command Injection vulnerability existed in `datasail/cluster/mmseqs2.py` where `os.system` executed a concatenated shell string that unsafely incorporated arbitrary user-defined inputs (`tune_args` and `user_args`).
+**Learning:** Legacy scientific wrapper scripts often leverage string-formatted shell commands (and features like `> log_file` or `&&`) which circumvent Python execution models and introduce severe injection pathways.
+**Prevention:** Always mandate `subprocess.run(..., shell=False)` executing native Python lists rather than concatenated shell strings. Use `shlex.split()` to safely parse external argument strings, natively manage file system actions using `pathlib` and `shutil`, and map streams directly (`stdout`/`stderr`) instead of relying on shell I/O redirection operators.
