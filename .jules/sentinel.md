@@ -1,0 +1,4 @@
+## 2024-05-24 - [CD-HIT Command Injection Fix]
+**Vulnerability:** Shell injection via unsanitized `user_args` and `tune_args` strings passed directly into an `os.system` execution within `datasail/cluster/cdhit.py`.
+**Learning:** Legacy scripts often rely on string concatenation for complex command construction, making them highly susceptible to command injection if argument validation fails or if malicious payloads are injected via parsed YAML/CLI inputs.
+**Prevention:** Avoid `os.system` entirely. Always construct external commands using a native Python list array and execute via `subprocess.run(..., shell=False)`. Utilize `shlex.split` for safe un-quoting of string arguments, and manipulate filesystem paths using native `pathlib` methods instead of embedding `cd`, `mkdir`, or `rm` within the command string.
