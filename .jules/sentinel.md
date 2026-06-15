@@ -1,0 +1,4 @@
+## 2025-02-18 - Prevent Command Injection in TMalign Wrapper
+**Vulnerability:** A highly vulnerable pattern was identified where `os.system` constructed extreme-length command strings via loop appending (using `&&`) directly with user-provided `dataset.data` variables in `datasail/cluster/tmalign.py`.
+**Learning:** Legacy codebase workflows leveraging sequential executions in python often mistakenly optimize by concatenating hundreds of commands via shell constructs. Not only does this introduce command injection vulnerability paths for every single input file string, but it also creates edge-case bugs by exceeding `ARG_MAX` OS length limits.
+**Prevention:** Avoid shell aggregation via loop strings. Consistently utilize `subprocess.run(shell=False)` embedded within the loop structure using safe lists as the executable and its arguments. Redirect `stdout` manually through Python.
