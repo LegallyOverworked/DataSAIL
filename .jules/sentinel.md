@@ -1,0 +1,4 @@
+## 2024-05-24 - Command Injection via os.system in Clustering Scripts
+**Vulnerability:** Shell command injection vulnerability due to string concatenation of unvalidated variables (like `user_args` and filepaths) directly into `os.system()` shell commands across multiple clustering scripts (e.g., `foldseek.py`, `mash.py`, `mmseqs2.py`).
+**Learning:** Legacy design prioritized rapid external tool integration by pasting bash commands into Python strings. This allowed arbitrary shell directives passed via parameters to be executed.
+**Prevention:** Always use `subprocess.run()` with `shell=False` and pass arguments as a strict list of strings, effectively decoupling command intent from arguments. Manage file system abstractions (mkdir, cd, rm) natively via Python's `pathlib` and `shutil` instead of shell wrappers.
