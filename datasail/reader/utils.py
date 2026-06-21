@@ -13,6 +13,24 @@ from rdkit import Chem
 from datasail.reader.validate import validate_user_args
 from datasail.settings import get_default, SIM_ALGOS, DIST_ALGOS, UNK_LOCATION, format2ending, FASTA_FORMATS
 
+
+class RestrictedUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        safe_modules = {
+            'numpy.core.multiarray': {'_reconstruct', 'scalar'},
+            'numpy._core.multiarray': {'_reconstruct', 'scalar'},
+            'numpy': {'ndarray', 'dtype'},
+            'builtins': {'dict', 'list', 'tuple', 'set', 'int', 'float', 'str', 'bool', 'bytes'},
+        }
+        if module in safe_modules and name in safe_modules[module]:
+            return super().find_class(module, name)
+
+        if module == 'numpy' and hasattr(np, name):
+             return getattr(np, name)
+
+        raise pickle.UnpicklingError(f"Global '{module}.{name}' is forbidden")
+
+
 DATA_INPUT = Optional[Union[str, Path, Dict[str, Union[str, np.ndarray]],
     Callable[..., Dict[str, Union[str, np.ndarray]]], Generator[Tuple[str, Union[str, np.ndarray]], None, None]]]
 MATRIX_INPUT = Optional[Union[str, Path, Tuple[List[str], np.ndarray], Callable[..., Tuple[List[str], np.ndarray]]]]
@@ -391,7 +409,8 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    # Sentinel: Use RestrictedUnpickler to mitigate insecure deserialization risks
+                    dataset.data = dict(RestrictedUnpickler(file).load())
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
