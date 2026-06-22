@@ -1,4 +1,5 @@
 import pickle
+import builtins
 from argparse import Namespace
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -17,6 +18,35 @@ DATA_INPUT = Optional[Union[str, Path, Dict[str, Union[str, np.ndarray]],
     Callable[..., Dict[str, Union[str, np.ndarray]]], Generator[Tuple[str, Union[str, np.ndarray]], None, None]]]
 MATRIX_INPUT = Optional[Union[str, Path, Tuple[List[str], np.ndarray], Callable[..., Tuple[List[str], np.ndarray]]]]
 DictMap = Dict[str, List[Dict[str, str]]]
+
+
+class RestrictedUnpickler(pickle.Unpickler):
+    """
+    Sentinel: Mitigate insecure deserialization via restricted unpickling.
+    This unpickler only allows basic built-in types and numpy arrays, avoiding arbitrary code execution.
+    """
+    def find_class(self, module, name):
+        if module == "builtins" and name in {"dict", "list", "tuple", "set", "str", "int", "float", "bool", "bytes"}:
+            return getattr(builtins, name)
+        elif module in {"numpy.core.multiarray", "numpy._core.multiarray"} and name in {"_reconstruct", "scalar"}:
+            if module == "numpy.core.multiarray":
+                import numpy.core.multiarray as multiarray
+            else:
+                import numpy._core.multiarray as multiarray
+            return getattr(multiarray, name)
+        elif module == "numpy" and name in {"ndarray", "dtype"}:
+            import numpy
+            return getattr(numpy, name)
+        elif module == "numpy.compat.py3k" and name == "CGs":
+            import numpy.compat.py3k as py3k
+            return getattr(py3k, name)
+        elif module == "numpy.core.numeric" and name == "_frombuffer":
+            import numpy.core.numeric as numeric
+            return getattr(numeric, name)
+        elif module == "collections" and name == "defaultdict":
+            from collections import defaultdict
+            return defaultdict
+        raise pickle.UnpicklingError(f"global '{module}.{name}' is forbidden")
 
 
 @dataclass
@@ -391,7 +421,7 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    dataset.data = dict(RestrictedUnpickler(file).load())
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
