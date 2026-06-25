@@ -1,4 +1,6 @@
 import pickle
+import builtins
+
 from argparse import Namespace
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -18,6 +20,37 @@ DATA_INPUT = Optional[Union[str, Path, Dict[str, Union[str, np.ndarray]],
 MATRIX_INPUT = Optional[Union[str, Path, Tuple[List[str], np.ndarray], Callable[..., Tuple[List[str], np.ndarray]]]]
 DictMap = Dict[str, List[Dict[str, str]]]
 
+
+
+class RestrictedUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        # Allow basic types
+        if module == "builtins" and name in {"dict", "list", "tuple", "set", "int", "float", "str", "bool", "bytes"}:
+            return getattr(builtins, name)
+        # Allow numpy
+        if module in {"numpy.core.multiarray", "numpy._core.multiarray"} and name in {"_reconstruct", "scalar"}:
+            import numpy
+            if module == "numpy.core.multiarray":
+                return getattr(numpy.core.multiarray, name)
+            else:
+                return getattr(numpy._core.multiarray, name)
+        if module == "numpy" and name in {"ndarray", "dtype"}:
+            import numpy
+            return getattr(numpy, name)
+        if module == "numpy.compat.py3k" and name == "bytes_":
+            import numpy.compat.py3k
+            return numpy.compat.py3k.bytes_
+        # Allow caching classes
+        if module == "datasail.reader.utils" and name == "DataSet":
+            import datasail.reader.utils
+            return datasail.reader.utils.DataSet
+        if module in {"pathlib", "pathlib2"} and name in {"Path", "PosixPath", "WindowsPath"}:
+            import pathlib
+            return getattr(pathlib, name)
+        if module == "argparse" and name == "Namespace":
+            import argparse
+            return argparse.Namespace
+        raise pickle.UnpicklingError(f"global '{module}.{name}' is forbidden")
 
 @dataclass
 class DataSet:
@@ -391,7 +424,8 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    # Sentinel: Prevent insecure deserialization by using RestrictedUnpickler
+                    dataset.data = dict(RestrictedUnpickler(file).load())
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
