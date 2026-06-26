@@ -372,6 +372,21 @@ def read_folder(folder_path: Path, file_extension: Optional[str] = None) -> Gene
             yield filename.stem, filename
 
 
+class RestrictedUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        safe_modules = {
+            "builtins": {"dict", "list", "set", "tuple", "str", "int", "float", "bool", "NoneType", "type"},
+            "datasail.reader.utils": {"DataSet"},
+            "argparse": {"Namespace"},
+            "numpy.core.multiarray": {"_reconstruct", "scalar"},
+            "numpy._core.multiarray": {"_reconstruct", "scalar"},
+            "numpy": {"dtype", "ndarray"},
+        }
+        if module in safe_modules and name in safe_modules[module]:
+            return super().find_class(module, name)
+        raise pickle.UnpicklingError(f"Global '{module}.{name}' is forbidden")
+
+
 def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[DataSet, Path], None]) -> None:
     """
     Read in the data from different sources and store it in the dataset.
@@ -391,7 +406,7 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    dataset.data = dict(RestrictedUnpickler(file).load())
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
