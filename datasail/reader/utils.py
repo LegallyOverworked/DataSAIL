@@ -19,6 +19,22 @@ MATRIX_INPUT = Optional[Union[str, Path, Tuple[List[str], np.ndarray], Callable[
 DictMap = Dict[str, List[Dict[str, str]]]
 
 
+# Sentinel: Define RestrictedUnpickler to mitigate insecure deserialization risks
+class RestrictedUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        safe_classes = {
+            "builtins": {"dict", "list", "tuple", "set", "int", "float", "str", "bool", "bytes"},
+            "argparse": {"Namespace"},
+            "datasail.reader.utils": {"DataSet"},
+            "numpy.core.multiarray": {"_reconstruct", "scalar"},
+            "numpy._core.multiarray": {"_reconstruct", "scalar"},
+            "numpy": {"dtype", "ndarray"},
+        }
+        if module in safe_classes and name in safe_classes[module]:
+            return super().find_class(module, name)
+        raise pickle.UnpicklingError(f"Global '{module}.{name}' is forbidden")
+
+
 @dataclass
 class DataSet:
     type: Optional[str] = None
@@ -391,7 +407,8 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    # Sentinel: Use RestrictedUnpickler to mitigate insecure deserialization
+                    dataset.data = dict(RestrictedUnpickler(file).load())
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
