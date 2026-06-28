@@ -260,6 +260,54 @@ def read_matrix_input(
     return names, similarity
 
 
+
+class RestrictedUnpickler(pickle.Unpickler):
+    # Sentinel: Mitigate insecure deserialization by whitelisting safe classes
+    def find_class(self, module, name):
+        safe_modules = {
+            "builtins": {"dict", "list", "tuple", "set", "int", "float", "str", "bool", "bytes", "object", "type"},
+            "collections": {"defaultdict", "OrderedDict"},
+            "numpy.core.multiarray": {"_reconstruct", "scalar"},
+            "numpy._core.multiarray": {"_reconstruct", "scalar"},
+            "numpy": {"ndarray", "dtype"},
+            "pandas.core.frame": {"DataFrame"},
+            "pandas.core.series": {"Series"},
+            "pandas.core.indexes.base": {"Index", "_new_Index"},
+            "argparse": {"Namespace"},
+            "datasail.reader.utils": {"DataSet"},
+            "pathlib": {"Path", "PosixPath", "WindowsPath"}
+        }
+        if module in safe_modules and name in safe_modules[module]:
+            if module == "builtins":
+                import builtins
+                return getattr(builtins, name)
+            elif module == "collections":
+                import collections
+                return getattr(collections, name)
+            elif module == "numpy.core.multiarray":
+                import numpy.core.multiarray
+                return getattr(numpy.core.multiarray, name)
+            elif module == "numpy._core.multiarray":
+                import numpy._core.multiarray
+                return getattr(numpy._core.multiarray, name)
+            elif module == "numpy":
+                import numpy
+                return getattr(numpy, name)
+            elif module.startswith("pandas"):
+                import importlib
+                mod = importlib.import_module(module)
+                return getattr(mod, name)
+            elif module == "argparse":
+                import argparse
+                return getattr(argparse, name)
+            elif module == "datasail.reader.utils":
+                from datasail.reader.utils import DataSet
+                return DataSet
+            elif module == "pathlib":
+                import pathlib
+                return getattr(pathlib, name)
+        raise pickle.UnpicklingError(f"global '{module}.{name}' is forbidden")
+
 def read_data(
         weights: DATA_INPUT,
         strats: DATA_INPUT,
@@ -391,7 +439,7 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    dataset.data = dict(RestrictedUnpickler(file).load())
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
