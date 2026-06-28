@@ -158,8 +158,10 @@ def finish_clustering(dataset: DataSet) -> None:
         dataset.cluster_weights[value] += dataset.weights[key]
 
     if dataset.stratification is not None and len(dataset.classes) > 1:
-        dataset.cluster_stratification = defaultdict(lambda: np.zeros(len(dataset.classes)))
+        dataset.cluster_stratification = {}
         for key, value in dataset.cluster_map.items():
+            if value not in dataset.cluster_stratification:
+                dataset.cluster_stratification[value] = np.zeros(len(dataset.classes))
             dataset.cluster_stratification[value] += dataset.strat2oh(name=key)
     else:
         dataset.cluster_stratification = None
@@ -267,9 +269,11 @@ def labels2clusters(
             new_cluster_weights[new_cluster] = 0
         new_cluster_weights[new_cluster] += dataset.cluster_weights[name]
     if dataset.cluster_stratification is not None:
-        new_cluster_stratification = defaultdict(lambda: np.zeros(len(dataset.classes)))
+        new_cluster_stratification = {}
         for i, name in enumerate(dataset.cluster_names):
             new_cluster = labels[i]
+            if new_cluster not in new_cluster_stratification:
+                new_cluster_stratification[new_cluster] = np.zeros(len(dataset.classes))
             new_cluster_stratification[new_cluster] += dataset.cluster_stratification[name]
     else:
         new_cluster_stratification = None
