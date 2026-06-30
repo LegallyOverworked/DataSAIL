@@ -1,4 +1,3 @@
-import pickle
 from argparse import Namespace
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -391,7 +390,8 @@ def read_data_input(data: DATA_INPUT, dataset: DataSet, read_dir: Callable[[Data
                 dataset.data = dict(read_csv(data, sep=","))
             elif data.suffix[1:].lower() == "pkl":
                 with open(data, "rb") as file:
-                    dataset.data = dict(pickle.load(file))
+                    from datasail.unpickler import restricted_load
+                    dataset.data = dict(restricted_load(file))
             elif data.suffix[1:].lower() == "h5":
                 with h5py.File(data) as file:
                     dataset.data = {k: np.array(file[k]) for k in file.keys()}
