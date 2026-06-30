@@ -1,6 +1,7 @@
 import pickle
 from pathlib import Path
 from typing import Optional
+from datasail.unpickler import restricted_load
 from pip._internal.utils.appdirs import user_cache_dir
 
 from datasail.reader.utils import DataSet
@@ -22,7 +23,8 @@ def load_from_cache(dataset: DataSet, **kwargs) -> Optional[DataSet]:
         name = f"{hex(hash(dataset))[2:34]}.pkl"
         cache_dir = kwargs.get(KW_CACHE_DIR, Path(user_cache_dir("DataSAIL")))
         if (cache_file := (cache_dir / name)).is_file():
-            return pickle.load(open(cache_file, "rb"))
+            with open(cache_file, "rb") as f:
+                return restricted_load(f)
 
 
 def store_to_cache(dataset: DataSet, **kwargs) -> None:
@@ -37,4 +39,5 @@ def store_to_cache(dataset: DataSet, **kwargs) -> None:
         name = f"{hex(hash(dataset))[2:34]}.pkl"
         cache_dir = kwargs.get(KW_CACHE_DIR, Path(user_cache_dir("DataSAIL")))
         cache_dir.mkdir(parents=True, exist_ok=True)
-        pickle.dump(dataset, open(cache_dir / name, "wb"))
+        with open(cache_dir / name, "wb") as f:
+            pickle.dump(dataset, f)
