@@ -1,0 +1,4 @@
+## 2025-02-20 - Command Injection Mitigation in MMSeqs2
+**Vulnerability:** The `mmseqs_trial` function in `datasail/cluster/mmseqs2.py` used `os.system()` to execute a shell command constructed via string formatting (`f"..."`), allowing command injection if `tune_args` or `user_args` contained malicious shell metacharacters.
+**Learning:** The legacy codebase heavily relied on chaining bash commands with `&&` (e.g., `mkdir && cd && cmd && rm`). It's necessary to untangle these chains by replacing directory/file manipulation with Python native libraries (`shutil`, `pathlib.Path`) and replacing the core external binary call with `subprocess.run`.
+**Prevention:** Always use `subprocess.run(shell=False)` with native Python lists for argument arrays instead of string formatting, process dynamic strings securely with `shlex.split()`, and utilize `pathlib` and `shutil` for OS filesystem interactions.
