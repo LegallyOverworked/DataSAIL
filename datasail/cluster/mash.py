@@ -1,5 +1,7 @@
 import os
 import shutil
+import shlex
+import subprocess
 from pathlib import Path
 from typing import Optional
 
@@ -32,23 +34,40 @@ def run_mash(dataset: DataSet, threads: int = 1, log_dir: Optional[Path] = None)
     for name, filepath in dataset.data.items():
         shutil.copy(filepath, tmp)
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd mash_results && " \
-          f"mash sketch -p {threads} -o ./cluster ../tmp/*.fna {sketch_args} && " \
-          f"mash dist -p {threads} {dist_args} -t cluster.msh cluster.msh > cluster.tsv && " \
-          f"rm -rf ../tmp"
-
-    if log_dir is None:
-        cmd += "> /dev/null 2>&1"
-    else:
-        cmd += f"> {(log_dir / f'{dataset.get_name()}_mash.log').resolve()}"
-
     if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
+    fna_files = [str(f.resolve()) for f in tmp.glob("*.fna")]
+
+    cmd_sketch = ["mash", "sketch", "-p", str(threads), "-o", "cluster"] + fna_files
+    if sketch_args:
+        cmd_sketch.extend(shlex.split(str(sketch_args)))
+
+    cmd_dist = ["mash", "dist", "-p", str(threads)]
+    if dist_args:
+        cmd_dist.extend(shlex.split(str(dist_args)))
+    cmd_dist.extend(["-t", "cluster.msh", "cluster.msh"])
 
     LOGGER.info("Start MASH clustering")
-    LOGGER.info(cmd)
-    os.system(cmd)
+    LOGGER.info(shlex.join(cmd_sketch))
+    LOGGER.info(shlex.join(cmd_dist))
+
+    # Sentinel: Use subprocess.run with list args to mitigate command injection
+    if log_dir is None:
+        out_target = subprocess.DEVNULL
+    else:
+        out_target = open((log_dir / f'{dataset.get_name()}_mash.log').resolve(), "w")
+
+    try:
+        proc_sketch = subprocess.run(cmd_sketch, cwd=results_folder, stdout=out_target, stderr=out_target, shell=False)
+        if proc_sketch.returncode == 0:
+            with open(results_folder / "cluster.tsv", "w") as f_out:
+                subprocess.run(cmd_dist, cwd=results_folder, stdout=f_out, stderr=out_target, shell=False)
+    finally:
+        if log_dir is not None:
+            out_target.close()
+        shutil.rmtree(tmp, ignore_errors=True)
 
     if not (results_folder / "cluster.tsv").exists():
         raise ValueError("Something went wrong with MASH. The output file does not exist.")
