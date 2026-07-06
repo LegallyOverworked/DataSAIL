@@ -1,8 +1,9 @@
 import os
 import shutil
+import shlex
+import subprocess
 from pathlib import Path
 from typing import Optional
-import pickle
 
 import numpy as np
 from pyarrow import compute, csv
@@ -28,38 +29,40 @@ def run_foldseek(dataset: DataSet, threads: int = 1, log_dir: Optional[Path] = N
     user_args = MultiYAMLParser(FOLDSEEK).get_user_arguments(dataset.args, [])
 
     results_folder = Path("fs_results")
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
 
     tmp = Path("fs_tmp")
     tmp.mkdir(parents=True, exist_ok=True)
     for name in dataset.names:
         shutil.copy(dataset.data[name], tmp)
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"foldseek " \
-          f"easy-search " \
-          f"{str(tmp.resolve())} " \
-          f"{str(tmp.resolve())} " \
-          f"aln.m8 " \
-          f"tmp " \
-          f"--format-output 'query,target,fident,qlen,lddt' " \
-          f"-e inf " \
-          f"--threads {threads} " \
-          f"{user_args} " \
-          f"--exhaustive-search 1 &&" \
-          f"rm -rf ../tmp"
+    log_out = subprocess.DEVNULL if log_dir is None else open((Path(log_dir) / f'{dataset.get_name()}_foldseek.log').resolve(), "a")
 
-    if log_dir is None:
-        cmd += "> /dev/null 2>&1"
-    else:
-        cmd += f"> {(log_dir / f'{dataset.get_name()}_foldseek.log').resolve()}"
+    try:
+        # Sentinel: Use subprocess.run with list args to mitigate command injection
+        cmd = [
+            "foldseek", "easy-search",
+            str(tmp.resolve()), str(tmp.resolve()),
+            "aln.m8", "tmp",
+            "--format-output", "query,target,fident,qlen,lddt",
+            "-e", "inf",
+            "--threads", str(threads),
+            "--exhaustive-search", "1"
+        ]
+        if user_args:
+            cmd.extend(shlex.split(str(user_args)))
 
-    if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
-
-    LOGGER.info("Start FoldSeek clustering")
-    LOGGER.info(cmd)
-    os.system(cmd)
+        LOGGER.info("Start FoldSeek clustering")
+        LOGGER.info(shlex.join(cmd))
+        subprocess.run(cmd, cwd=str(results_folder), stdout=log_out, stderr=log_out, shell=False, check=True)
+    except subprocess.CalledProcessError as e:
+        LOGGER.error(f"FoldSeek failed with code {e.returncode}")
+    finally:
+        if log_out is not subprocess.DEVNULL:
+            log_out.close()
+        shutil.rmtree(results_folder / "tmp", ignore_errors=True)
 
     if not (results_folder / "aln.m8").exists():
         raise ValueError("Something went wrong with foldseek. The output file does not exist.")
@@ -132,4 +135,3 @@ def read_with_pyarrow(file_path):
         record[2] += fident * q_len
         record[3] += q_len
     return ds
-

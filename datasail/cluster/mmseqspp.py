@@ -1,7 +1,9 @@
 import os
+import shutil
+import shlex
+import subprocess
 from pathlib import Path
 from typing import Optional
-import shutil
 
 import pandas as pd
 
@@ -31,26 +33,42 @@ def run_mmseqspp(dataset: DataSet, threads: int, log_dir: Optional[Path] = None)
             out.write(f">{name}\n{seq}\n")
 
     result_folder = Path("mmseqspp_results")
-
-    cmd = lambda x: f"mkdir {result_folder} && " \
-                    f"cd {result_folder} && " \
-                    f"mmseqs createdb ../mmseqs.fasta seqs.db {x} && " \
-                    f"mmseqs prefilter seqs.db seqs.db seqs.pref --threads {threads} {prefilter_args} {x} && " \
-                    f"mmseqs align seqs.db seqs.db seqs.pref seqs.ali -e inf --threads {threads} {align_args} {x} && " \
-                    f"mmseqs convertalis seqs.db seqs.db seqs.ali alis.tsv --format-mode 4 --format-output query,target,fident --threads {threads} {x} && " \
-                    f"rm ../mmseqs.fasta"
-
-    if log_dir is None:
-        cmd = cmd("> /dev/null 2>&1")
-    else:
-        cmd = cmd(f">> {(Path(log_dir) / f'{dataset.get_name()}_mmseqspp.log').resolve()}")
-
     if result_folder.exists():
-        cmd = f"rm -rf {result_folder} && " + cmd
+        shutil.rmtree(result_folder, ignore_errors=True)
+    result_folder.mkdir(parents=True, exist_ok=True)
 
-    LOGGER.info("Start MMseqs2 Align")
-    LOGGER.info(cmd)
-    os.system(cmd)
+    log_out = subprocess.DEVNULL if log_dir is None else open((Path(log_dir) / f'{dataset.get_name()}_mmseqspp.log').resolve(), "a")
+
+    try:
+        # Sentinel: Use subprocess.run with list args to mitigate command injection
+        cmd_createdb = ["mmseqs", "createdb", "../mmseqs.fasta", "seqs.db"]
+        LOGGER.info("Start MMseqs2 Align")
+        LOGGER.info(shlex.join(cmd_createdb))
+        subprocess.run(cmd_createdb, cwd=str(result_folder), stdout=log_out, stderr=log_out, shell=False, check=True)
+
+        cmd_prefilter = ["mmseqs", "prefilter", "seqs.db", "seqs.db", "seqs.pref", "--threads", str(threads)]
+        if prefilter_args:
+            cmd_prefilter.extend(shlex.split(str(prefilter_args)))
+        LOGGER.info(shlex.join(cmd_prefilter))
+        subprocess.run(cmd_prefilter, cwd=str(result_folder), stdout=log_out, stderr=log_out, shell=False, check=True)
+
+        cmd_align = ["mmseqs", "align", "seqs.db", "seqs.db", "seqs.pref", "seqs.ali", "-e", "inf", "--threads", str(threads)]
+        if align_args:
+            cmd_align.extend(shlex.split(str(align_args)))
+        LOGGER.info(shlex.join(cmd_align))
+        subprocess.run(cmd_align, cwd=str(result_folder), stdout=log_out, stderr=log_out, shell=False, check=True)
+
+        cmd_convert = ["mmseqs", "convertalis", "seqs.db", "seqs.db", "seqs.ali", "alis.tsv", "--format-mode", "4", "--format-output", "query,target,fident", "--threads", str(threads)]
+        LOGGER.info(shlex.join(cmd_convert))
+        subprocess.run(cmd_convert, cwd=str(result_folder), stdout=log_out, stderr=log_out, shell=False, check=True)
+    except subprocess.CalledProcessError as e:
+        LOGGER.error(f"MMseqs2 failed with code {e.returncode}")
+    finally:
+        if log_out is not subprocess.DEVNULL:
+            log_out.close()
+        fasta_path = Path("mmseqs.fasta")
+        if fasta_path.exists():
+            fasta_path.unlink()
 
     if not (result_folder / "alis.tsv").is_file():
         raise ValueError("Something went wront with mmseqs alignment. The output file does not exist.")
