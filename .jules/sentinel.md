@@ -1,0 +1,5 @@
+
+## 2024-05-30 - Command Injection & ARG_MAX in TMalign Clustering
+**Vulnerability:** Command injection and potential `ARG_MAX` limit exceedance in `run_tmalign` function. Multiple pairwise `TMalign` commands were concatenated into a single massive string using `&&` and executed via `os.system(cmd)`. This allowed arbitrary shell command execution if filenames contained shell metacharacters and could exceed the OS command length limit for large datasets.
+**Learning:** Legacy scientific scripts often build up massive single shell commands to execute loops of binaries. This pattern creates two critical issues: 1) shell injection vulnerabilities from unsanitized paths, and 2) fragility at scale when the concatenated command exceeds `ARG_MAX`.
+**Prevention:** Always refactor such loops to execute commands sequentially using `subprocess.run(..., shell=False)` with a list of arguments. Use short-circuit evaluation (`if proc.returncode != 0: break`) to preserve the `&&` error-handling behavior without relying on the shell.
