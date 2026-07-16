@@ -1,0 +1,4 @@
+## 2025-05-18 - [Command Injection via os.system in Clustering Scripts]
+**Vulnerability:** The clustering script `datasail/cluster/mmseqspp.py` concatenated arguments (like `dataset.get_name()`, `prefilter_args`, `align_args`) using `&&` and passed them to `os.system()` which is vulnerable to command injection.
+**Learning:** Shell operator usage (like `&&` and output redirection `>`) inherently passes un-escaped variables directly to the shell evaluation context, creating an easy vector for injection if arguments aren't sanitized.
+**Prevention:** Replace `os.system` with `subprocess.run(..., shell=False)` using explicitly constructed Python lists for commands. Use `shlex.split` for argument parsing and native Python features for cleanup (`shutil.rmtree`) and output mapping (`subprocess.DEVNULL`, `stdout=f`).
