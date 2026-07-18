@@ -1,0 +1,4 @@
+## 2024-07-18 - Fix Command Injection in TMalign Wrapper
+**Vulnerability:** Command injection and potential `ARG_MAX` limitation via `os.system` execution in `datasail/cluster/tmalign.py`. A single string containing `&&`-chained commands was executed in the shell, passing directly user-controlled `dataset.data` strings.
+**Learning:** Legacy shell concatenations (`&&`) for executing external bin wrappers over pairwise iterations bypass argument list length safety limits and expose the host environment to shell injection.
+**Prevention:** Replace sequential loops involving large datasets triggering CLI tools from string execution (`os.system`) to list-based native execution (`subprocess.run(..., shell=False)`). Redirect output dynamically utilizing Python's `open(out_file, "w")` stream to avoid shell-based I/O operators like `>`.
