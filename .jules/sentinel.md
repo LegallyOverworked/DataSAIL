@@ -1,0 +1,4 @@
+## 2024-05-31 - Refactoring os.system shell loops
+**Vulnerability:** A shell script block in `datasail/cluster/tmalign.py` concatenated thousands of user-derived arguments into a single massive string for execution via `os.system()`, resulting in critical command injection vulnerabilities and `ARG_MAX` buffer risks.
+**Learning:** Legacy scripts often use string concatenation inside loops (e.g., `cmd += f" && cmd {arg}"`) to batch executions, assuming this is faster or easier. This completely circumvents shell metacharacter protections and creates massive strings that are difficult to debug or handle.
+**Prevention:** Always isolate file system operations to Python's native `pathlib` and `shutil` libraries, and refactor any command execution to iterative `subprocess.run(..., shell=False)` calls utilizing list structures, securely directing stream outputs through Python's `with open()` file handlers natively via the `stdout` and `stderr` kwargs.
