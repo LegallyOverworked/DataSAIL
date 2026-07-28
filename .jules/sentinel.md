@@ -1,0 +1,4 @@
+## 2024-05-31 - Command Injection in TMalign Wrapper via Loop Concatenation
+**Vulnerability:** A critical command injection vulnerability existed in `datasail/cluster/tmalign.py` where a massive shell string was constructed using iterative string concatenation (`&&`) to execute TMalign pairs, then evaluated via `os.system`.
+**Learning:** Legacy scripts often constructed batch shell commands using string aggregation to simulate a batch file. This introduces direct shell injection risks from unsanitized dataset paths and can easily exceed OS-level `ARG_MAX` limits, crashing the pipeline entirely for large datasets.
+**Prevention:** Iterative or batch command execution should always be refactored into a Python `for` loop executing `subprocess.run(..., shell=False)` sequentially. Use native Python logic for short-circuiting on failure (`returncode != 0`), file output redirection (`stdout=open(...)`), and file system manipulation (`shutil.rmtree`, `Path.mkdir`).
