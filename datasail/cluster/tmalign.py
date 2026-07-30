@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -26,23 +27,32 @@ def run_tmalign(dataset: DataSet) -> None:
 
     results_folder = Path("tmalign_results")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder}"
-
+    # Sentinel: Use Path.mkdir and shutil.rmtree instead of vulnerable shell commands
     if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
 
     count, total = 0, len(dataset.names) * (len(dataset.names) - 1) / 2
+
+    LOGGER.info("Start TMalign clustering")
+
+    # Sentinel: Execute external processes securely via subprocess.run(shell=False) in a loop
     for i, name1 in enumerate(dataset.names):
         for name2 in dataset.names[i + 1:]:
             count += 1
-            cmd += f" && TMalign {dataset.data[name1]} {dataset.data[name2]} > out_{name1}_{name2}.txt"
-            if count % 100 == 0:
-                cmd += f" && echo {count} / {total}"
+            out_file = results_folder / f"out_{name1}_{name2}.txt"
 
-    LOGGER.info("Start TMalign clustering")
-    LOGGER.info(cmd[:200] + ("..." if len(cmd) > 200 else ""))
-    os.system(cmd)
+            cmd = ["TMalign", dataset.data[name1], dataset.data[name2]]
+
+            with open(out_file, "w") as out:
+                proc = subprocess.run(cmd, shell=False, stdout=out)
+
+            if proc.returncode != 0:
+                LOGGER.error(f"TMalign failed for {name1} and {name2}")
+                break
+
+            if count % 100 == 0:
+                LOGGER.info(f"{count} / {total}")
 
     cluster_names, cluster_map, cluster_sim = dataset.names, dict((n, n) for n in dataset.names), \
         read_tmalign_folder(dataset, results_folder)
