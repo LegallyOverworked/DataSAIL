@@ -1,0 +1,4 @@
+## 2024-05-24 - Command Injection and ARG_MAX in Pairwise Clustering
+**Vulnerability:** A shell command string was dynamically constructed in a loop to execute `TMalign` for all pairwise combinations of dataset items using `&&` concatenation, and then executed via `os.system()`. This approach is vulnerable to command injection if dataset file paths contain malicious characters, and could also easily exceed the system's `ARG_MAX` limit for long strings of commands on large datasets.
+**Learning:** Shell strings constructed by accumulating commands via `&&` are inherently fragile, open to injection vectors from variables, and prone to triggering maximum argument length limits.
+**Prevention:** Avoid constructing chained execution strings. Instead, execute external binaries sequentially within the loop using native list arguments with `subprocess.run(..., shell=False)` to inherently neutralize command injection and bypass argument length limits on a single execution.
