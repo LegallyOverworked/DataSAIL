@@ -1,5 +1,7 @@
 import os
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
 
@@ -65,40 +67,54 @@ def cdhit_trial(
     """
     results_folder = Path("cdhit_results")
 
+    if results_folder.exists():
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
     with open("cdhit.fasta", "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit " \
-          f"-i ../cdhit.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} "
+    cmd = [
+        "cd-hit",
+        "-i", "../cdhit.fasta",
+        "-o", "clusters",
+        "-d", "0",
+        "-T", str(threads)
+    ]
+
+    if isinstance(tune_args, tuple):
+        cmd.extend(str(arg) for arg in tune_args)
+    else:
+        cmd.extend(shlex.split(str(tune_args)))
+
+    if isinstance(user_args, tuple):
+        cmd.extend(str(arg) for arg in user_args)
+    else:
+        cmd.extend(shlex.split(str(user_args)))
+
+    # Sentinel: Use subprocess.run with list args to mitigate command injection
+    cmd_str = shlex.join(cmd)
+    LOGGER.info(cmd_str)
+    print(cmd_str)
 
     if log_file is None:
-        cmd += "> /dev/null 2>&1"
+        subprocess.run(cmd, cwd=str(results_folder), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=False)
     else:
-        cmd += f"> {log_file.resolve()}"
+        with open(log_file.resolve(), "w") as f:
+            subprocess.run(cmd, cwd=str(results_folder), stdout=f, stderr=f, shell=False)
 
-    if results_folder.exists:
-        cmd = f"rm -rf {results_folder} && " + cmd
+    try:
+        if not (results_folder / "clusters.clstr").is_file():
+            raise ValueError("Something went wrong with cd-hit. The output file does not exist.")
 
-    LOGGER.info(cmd)
-    print(cmd)
-    os.system(cmd)
-
-    if not (results_folder / "clusters.clstr").is_file():
-        raise ValueError("Something went wrong with cd-hit. The output file does not exist.")
-
-    cluster_map = get_cdhit_map(results_folder / "clusters.clstr")
-    cluster_names = list(set(cluster_map.values()))
-    cluster_sim = np.ones((len(cluster_names), len(cluster_names)))
-
-    shutil.rmtree(results_folder, ignore_errors=True)
+        cluster_map = get_cdhit_map(results_folder / "clusters.clstr")
+        cluster_names = list(set(cluster_map.values()))
+        cluster_sim = np.ones((len(cluster_names), len(cluster_names)))
+    finally:
+        shutil.rmtree(results_folder, ignore_errors=True)
+        if Path("cdhit.fasta").exists():
+            Path("cdhit.fasta").unlink()
 
     return cluster_names, cluster_map, cluster_sim
 

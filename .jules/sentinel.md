@@ -1,0 +1,4 @@
+## 2024-05-24 - Command Injection in CD-HIT Clustering Script
+**Vulnerability:** The clustering script `datasail/cluster/cdhit.py` used `os.system` with dynamically constructed string arguments (like `tune_args` and `user_args`) from user inputs. This is highly vulnerable to command injection if a user provides unexpected shell metacharacters in those arguments.
+**Learning:** Legacy scripts often chain shell commands together (e.g. `mkdir ... && cd ... && cd-hit ...`) which makes it harder to use safe subprocess execution with list arguments.
+**Prevention:** Instead of chaining commands in a single shell string, use Python's native file system libraries (`pathlib.Path`, `shutil`) to handle directory management and use `subprocess.run(shell=False)` with a list of arguments for the actual binary execution. Always manage cleanup in `finally` blocks to avoid orphaned files on failure.
