@@ -4,6 +4,12 @@ import shutil
 import subprocess
 import sys
 from typing import Tuple, Optional
+
+def _check_install(cmd: list, expected: int) -> bool:
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=False).returncode == expected
+    except FileNotFoundError:
+        return False
 import platform
 
 import cvxpy

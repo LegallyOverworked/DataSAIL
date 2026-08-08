@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 from typing import Dict, Tuple, List, Optional
 import shutil
+import subprocess
+import shlex
 
 import numpy as np
 
@@ -70,28 +72,37 @@ def mmseqs_trial(
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"mmseqs " \
-          f"easy-cluster " \
-          f"../mmseqs.fasta " \
-          f"mmseqs_out " \
-          f"mmseqs_tmp " \
-          f"--threads {threads} " \
-          f"{tune_args} " \
-          f"{user_args} && " \
-          f"rm ../mmseqs.fasta"
-
-    if log_file is None:
-        cmd += "> /dev/null 2>&1"
-    else:
-        cmd += f"> {log_file.resolve()}"
-
+    # Sentinel: Replace os.system with shutil and subprocess.run with list args to mitigate command injection
     if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
 
-    LOGGER.info(cmd)
-    os.system(cmd)
+    cmd = [
+        "mmseqs", "easy-cluster", "../mmseqs.fasta", "mmseqs_out", "mmseqs_tmp",
+        "--threads", str(threads)
+    ]
+    if isinstance(tune_args, tuple):
+        cmd.extend(str(arg) for arg in tune_args)
+    else:
+        cmd.extend(shlex.split(str(tune_args)))
+
+    if user_args:
+        cmd.extend(shlex.split(user_args))
+
+    LOGGER.info(shlex.join(cmd))
+
+    out_target = subprocess.DEVNULL
+    if log_file is not None:
+        out_target = open(log_file.resolve(), "a")
+
+    try:
+        subprocess.run(cmd, stdout=out_target, stderr=subprocess.STDOUT, cwd=results_folder, shell=False)
+    finally:
+        if log_file is not None:
+            out_target.close()
+
+    if Path("mmseqs.fasta").exists():
+        Path("mmseqs.fasta").unlink()
 
     if not (results_folder / "mmseqs_out_cluster.tsv").is_file():
         raise ValueError("Something went wrong with mmseqs. The output file does not exist.")

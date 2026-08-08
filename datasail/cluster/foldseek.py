@@ -1,9 +1,12 @@
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Optional
 import pickle
+import subprocess
 
+import shlex
 import numpy as np
 from pyarrow import compute, csv
 from collections import defaultdict
@@ -34,32 +37,39 @@ def run_foldseek(dataset: DataSet, threads: int = 1, log_dir: Optional[Path] = N
     for name in dataset.names:
         shutil.copy(dataset.data[name], tmp)
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"foldseek " \
-          f"easy-search " \
-          f"{str(tmp.resolve())} " \
-          f"{str(tmp.resolve())} " \
-          f"aln.m8 " \
-          f"tmp " \
-          f"--format-output 'query,target,fident,qlen,lddt' " \
-          f"-e inf " \
-          f"--threads {threads} " \
-          f"{user_args} " \
-          f"--exhaustive-search 1 &&" \
-          f"rm -rf ../tmp"
-
-    if log_dir is None:
-        cmd += "> /dev/null 2>&1"
-    else:
-        cmd += f"> {(log_dir / f'{dataset.get_name()}_foldseek.log').resolve()}"
-
+    # Sentinel: Replace os.system with shutil and subprocess.run with list args to mitigate command injection
     if results_folder.exists():
-        cmd = f"rm -rf {results_folder} && " + cmd
+        shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        "foldseek", "easy-search",
+        str(tmp.resolve()),
+        str(tmp.resolve()),
+        "aln.m8",
+        "tmp",
+        "--format-output", "query,target,fident,qlen,lddt",
+        "-e", "inf",
+        "--threads", str(threads),
+        "--exhaustive-search", "1"
+    ]
+
+    if user_args:
+        cmd.extend(shlex.split(user_args))
 
     LOGGER.info("Start FoldSeek clustering")
-    LOGGER.info(cmd)
-    os.system(cmd)
+    LOGGER.info(shlex.join(cmd))
+
+    out_target = subprocess.DEVNULL
+    if log_dir is not None:
+        out_target = open((log_dir / f"{dataset.get_name()}_foldseek.log").resolve(), "w")
+
+    try:
+        subprocess.run(cmd, stdout=out_target, stderr=subprocess.STDOUT, cwd=results_folder, shell=False)
+    finally:
+        if log_dir is not None:
+            out_target.close()
+        shutil.rmtree(tmp, ignore_errors=True)
 
     if not (results_folder / "aln.m8").exists():
         raise ValueError("Something went wrong with foldseek. The output file does not exist.")

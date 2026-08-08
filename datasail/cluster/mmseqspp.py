@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 from typing import Optional
 import shutil
+import shlex
+import subprocess
 
 import pandas as pd
 
@@ -32,25 +34,35 @@ def run_mmseqspp(dataset: DataSet, threads: int, log_dir: Optional[Path] = None)
 
     result_folder = Path("mmseqspp_results")
 
-    cmd = lambda x: f"mkdir {result_folder} && " \
-                    f"cd {result_folder} && " \
-                    f"mmseqs createdb ../mmseqs.fasta seqs.db {x} && " \
-                    f"mmseqs prefilter seqs.db seqs.db seqs.pref --threads {threads} {prefilter_args} {x} && " \
-                    f"mmseqs align seqs.db seqs.db seqs.pref seqs.ali -e inf --threads {threads} {align_args} {x} && " \
-                    f"mmseqs convertalis seqs.db seqs.db seqs.ali alis.tsv --format-mode 4 --format-output query,target,fident --threads {threads} {x} && " \
-                    f"rm ../mmseqs.fasta"
-
-    if log_dir is None:
-        cmd = cmd("> /dev/null 2>&1")
-    else:
-        cmd = cmd(f">> {(Path(log_dir) / f'{dataset.get_name()}_mmseqspp.log').resolve()}")
-
+    # Sentinel: Replace os.system with shutil and subprocess.run with list args to mitigate command injection
     if result_folder.exists():
-        cmd = f"rm -rf {result_folder} && " + cmd
+        shutil.rmtree(result_folder, ignore_errors=True)
+    result_folder.mkdir(parents=True, exist_ok=True)
+
+    cmds = [
+        ["mmseqs", "createdb", "../mmseqs.fasta", "seqs.db"],
+        ["mmseqs", "prefilter", "seqs.db", "seqs.db", "seqs.pref", "--threads", str(threads)] + shlex.split(prefilter_args),
+        ["mmseqs", "align", "seqs.db", "seqs.db", "seqs.pref", "seqs.ali", "-e", "inf", "--threads", str(threads)] + shlex.split(align_args),
+        ["mmseqs", "convertalis", "seqs.db", "seqs.db", "seqs.ali", "alis.tsv", "--format-mode", "4", "--format-output", "query,target,fident", "--threads", str(threads)]
+    ]
 
     LOGGER.info("Start MMseqs2 Align")
-    LOGGER.info(cmd)
-    os.system(cmd)
+    out_target = subprocess.DEVNULL
+    if log_dir is not None:
+        out_target = open((Path(log_dir) / f"{dataset.get_name()}_mmseqspp.log").resolve(), "a")
+
+    try:
+        for cmd in cmds:
+            LOGGER.info(shlex.join(cmd))
+            proc = subprocess.run(cmd, stdout=out_target, stderr=subprocess.STDOUT, cwd=result_folder, shell=False)
+            if proc.returncode != 0:
+                break
+    finally:
+        if log_dir is not None:
+            out_target.close()
+
+    if Path("mmseqs.fasta").exists():
+        Path("mmseqs.fasta").unlink()
 
     if not (result_folder / "alis.tsv").is_file():
         raise ValueError("Something went wront with mmseqs alignment. The output file does not exist.")
