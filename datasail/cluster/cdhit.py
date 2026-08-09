@@ -1,5 +1,7 @@
 import os
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Tuple, List, Dict, Optional
 
@@ -65,33 +67,50 @@ def cdhit_trial(
     """
     results_folder = Path("cdhit_results")
 
-    with open("cdhit.fasta", "w") as out:
+    # Sentinel: Use native pathlib methods for directory creation and removal to mitigate command injection
+    shutil.rmtree(results_folder, ignore_errors=True)
+    results_folder.mkdir(parents=True, exist_ok=True)
+
+    fasta_file = Path("cdhit.fasta")
+    with open(fasta_file, "w") as out:
         for name, seq in dataset.data.items():
             out.write(f">{name}\n{seq}\n")
 
-    cmd = f"mkdir {results_folder} && " \
-          f"cd {results_folder} && " \
-          f"cd-hit " \
-          f"-i ../cdhit.fasta " \
-          f"-o clusters " \
-          f"-d 0 " \
-          f"-T {threads} " \
-          f"{tune_args} " \
-          f"{user_args} "
+    # Sentinel: Use subprocess.run with list args to mitigate command injection
+    cmd = [
+        "cd-hit",
+        "-i", str(fasta_file.resolve()),
+        "-o", "clusters",
+        "-d", "0",
+        "-T", str(threads)
+    ]
+    if isinstance(tune_args, tuple):
+        cmd.extend(str(arg) for arg in tune_args)
+    else:
+        cmd.extend(shlex.split(str(tune_args)))
+    cmd.extend(shlex.split(str(user_args)))
+
+    LOGGER.info(shlex.join(cmd))
+    print(shlex.join(cmd))
 
     if log_file is None:
-        cmd += "> /dev/null 2>&1"
+        kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     else:
-        cmd += f"> {log_file.resolve()}"
+        log_out = open(log_file.resolve(), "a")
+        kwargs = {"stdout": log_out, "stderr": log_out}
 
-    if results_folder.exists:
-        cmd = f"rm -rf {results_folder} && " + cmd
+    try:
+        subprocess.run(cmd, shell=False, cwd=str(results_folder), **kwargs)
+    finally:
+        if log_file is not None:
+            log_out.close()
 
-    LOGGER.info(cmd)
-    print(cmd)
-    os.system(cmd)
+        # Sentinel: Ensure temporary file is always deleted
+        if fasta_file.exists():
+            fasta_file.unlink()
 
     if not (results_folder / "clusters.clstr").is_file():
+        shutil.rmtree(results_folder, ignore_errors=True)
         raise ValueError("Something went wrong with cd-hit. The output file does not exist.")
 
     cluster_map = get_cdhit_map(results_folder / "clusters.clstr")
