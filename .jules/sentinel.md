@@ -1,0 +1,7 @@
+## 2024-05-24 - [CRITICAL] Command Injection via os.system in CD-HIT Clustering
+**Vulnerability:** In `datasail/cluster/cdhit.py`, the code constructed a shell command for `cd-hit` using an f-string and concatenated user-provided arguments (`user_args`, `tune_args`), and then blindly executed it via `os.system(cmd)`. This permitted arbitrary command injection. Additionally, `results_folder.exists` was evaluated as a boolean property instead of a method call (`results_folder.exists()`), which caused the script to blindly attempt a `rm -rf` without properly clearing the destination in all environments, leaking state logic.
+**Learning:** Legacy scripts interacting with CLI tools often rely on `os.system` and chained shell commands (`&&`) to implement logic natively handled by Python's standard library. Also, forgetting parenthesis on Python methods (`.exists`) when relying on shell-cleanup commands fails silently.
+**Prevention:**
+1. Always replace `os.system` and `subprocess.run(..., shell=True)` with `subprocess.run(..., shell=False)` utilizing explicit list arrays.
+2. Ensure arguments appended to arrays are properly parsed using `shlex.split` or list comprehensions (for tuples) so inputs containing spaces are strictly passed as arguments.
+3. Replace shell filesystem commands (`rm -rf`, `mkdir`) with native Python implementations (`shutil.rmtree`, `Path.mkdir`) and ensure method signatures are appropriately closed `()`.
