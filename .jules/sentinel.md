@@ -1,0 +1,4 @@
+## 2024-05-24 - Command Injection and ARG_MAX Limits in Chained OS System Calls
+**Vulnerability:** Legacy scripts (like `datasail/cluster/tmalign.py`) constructed execution chains via string concatenation in loops (`cmd += " && command ..."`) and executed them using `os.system()`, exposing the app to command injection and potential `ARG_MAX` execution limit violations.
+**Learning:** Concatenating commands over an entire dataset matrix can create unsafely long shell commands that bypass safety measures and crash environments.
+**Prevention:** Always refactor sequential shell execution loops to execute sequentially using `subprocess.run(shell=False)` with list-based arguments. Use Python context managers (`with open(file, "w") as out:`) for stdout redirections rather than shell operators (`>`).
