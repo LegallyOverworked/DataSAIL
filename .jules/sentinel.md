@@ -1,0 +1,4 @@
+## 2024-05-18 - [Command Injection via os.system in Clustering Tools]
+**Vulnerability:** Found `os.system` using string concatenation to execute shell commands in `datasail/cluster/foldseek.py` (and similar scripts like `tmalign.py`, `diamond.py`, `cdhit.py`), which passes unsanitized user inputs (`user_args` and `dataset.args`) to the shell, allowing command injection.
+**Learning:** Legacy scientific scripts often rely on `os.system` with chained commands (`mkdir X && cd X && command && rm Y`) for quick execution, ignoring the severe risks of passing externally controlled arguments or file paths directly into the shell string.
+**Prevention:** Always use `subprocess.run(shell=False)` with a list of arguments. Use native Python utilities like `pathlib.Path.mkdir`, `shutil.rmtree`, and the `cwd` argument in `subprocess.run` instead of chaining shell commands with `&&` to manage execution environments and cleanup.
