@@ -1,0 +1,4 @@
+## 2024-05-23 - Fix Command Injection in TMalign Wrapper
+**Vulnerability:** Command injection and shell parameter exhaustion (`ARG_MAX`) due to accumulating arbitrary dataset paths into a single shell command string concatenated with `&&` inside a loop in `datasail/cluster/tmalign.py`.
+**Learning:** Legacy scripts accumulating shell commands via string concatenation are susceptible to both command injection (if dataset paths contain shell metacharacters) and operational failure (exceeding system `ARG_MAX` limits for command line length) when dealing with large datasets.
+**Prevention:** Avoid shell string concatenation for loops. Instead, iterate in Python natively and execute processes iteratively utilizing `subprocess.run(..., shell=False)` with arguments passed as lists to guarantee safe execution and escape parameter exhaustion.
